@@ -14,7 +14,7 @@ description: 将 WheelMaker 已发布的 Wiki 文章或目录、明确指定的�
 - 单篇可用发布版文档 ID 或链接。目录默认包含子目录。同步目录时加 `--sync`，以便识别已从 Wiki 移除的来源。根目录用 `.`。文件用明确的项目相对路径。其他设备的文件先作为现有会话附件传给 Hub，再用附件 ID 选择。网页只收用户明确选中的公开 HTTPS URL。
 - 从发布目录清单确定 Wiki 范围。私人 Vault 内容、项目配置和凭据由 Hub 保管。遇到权限、路径或文件类型错误，报告 Hub 的结果，请用户改选可发布资料。Google 未连接、未配置或授权失效时，引导用户到同机 Desktop 的 Hub 设置连接 Google 账号。
 
-## 预览并等待工作区确认
+## 在原对话预览并确认
 
 调用 `--action preview`。为每项重复传 `--wiki-page`、`--file`、`--attachment` 或 `--url`，或者用 `--wiki-dir` 选择目录。文件和附件都需要 `--project-id`，附件还需要 `--session-id`。目标恰选 `--notebook` 或 `--new-notebook` 之一。给单篇指定选择或保存绑定所用的目录时，可加 `--directory-context`。`--dir` 指 Hub 状态目录，Wiki 目录使用 `--wiki-dir`。
 
@@ -23,9 +23,9 @@ wheelmaker cmd --command gemini-notebook --action preview --wiki-dir "Architectu
 wheelmaker cmd --command gemini-notebook --action preview --file "docs/summary.pdf" --project-id "<project-id>" --new-notebook "技术调研"
 ```
 
-用 Hub 回传的清单显示「名称」「简介」「类型」「目标笔记本」四列。正文、随文章发送的内嵌图、独立附件和公开网页各列一行，标明内嵌图随哪篇文章发送。表格外显示返回的目录、Wiki 版本、Google 账号，以及笔记本链接或待新建名称。保留 Hub 对原文件内嵌元数据、网页抓取、跳过、待清理和无法发送条目的说明。
+按 Hub 回传的清单概括目录、Wiki 版本、Google 账号和目标笔记本。每篇 Wiki 文章占一个来源。报告实际发送格式，只有随正文发送的图片才列为内嵌图。保留链接、图片省略、原文件元数据、跳过和待清理等会影响发布决定的说明。工作区的计划清单按「名称」「简介」「类型」「目标笔记本」展示逐项结果。
 
-将 `confirmationUrl` 展示为「确认发布」链接，请用户在已登录工作区核对并亲自确认。以 Hub 登记的确认作为发布依据。获得聊天中的同意或知道 `planId` 时，继续等待工作区确认。资料、范围、账号或目标有变化时生成新预览，重新确认。
+在展示计划的助手回复中放入 `confirmationUrl` 的 Markdown 链接，使用「查看发布清单」作链接文字，并写 `核对清单后，在当前对话回复「确认」`。收到回复后用 `--action status --plan-id <id>` 核对 Hub 登记的批准，再发起发布。若工作区未能关联这次回复，请用户用同一链接打开准确的计划进行核对与批准。资料、范围、账号或目标变更时重新预览和确认。
 
 ## 发布与续跑
 

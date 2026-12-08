@@ -1,3 +1,3 @@
 interface:
   display_name: "PubGemini Notebook"
-  short_description: "Publish WheelMaker Wiki and files to Gemini Notebook"
+  short_description: "Publish WheelMaker Wiki, local files, and URLs to Gemini Notebook"

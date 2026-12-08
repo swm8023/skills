@@ -1,6 +1,6 @@
 ---
 name: pubwiki-markdown
-description: 在固定的 WheelMaker Wiki Vault 中创建、导入、分类和发布 Markdown 笔记或带 HTML 正文的笔记。正文写作调用 write-doc，优先用图表达层级、流程和依赖关系。用户要求记录项目知识、导入 Markdown 或 HTML、整理笔记、维护标签或发布已确认内容时使用。
+description: 在固定的 WheelMaker Wiki Vault 中创建、导入、分类和发布笔记，正文默认使用 Markdown，用户明确要求时使用 HTML 正文。正文写作调用 write-doc，优先用图表达层级、流程和依赖关系。用户要求记录项目知识、导入 Markdown 或 HTML、整理笔记、维护标签或发布已确认内容时使用。
 ---
 
 # pubwiki-markdown
@@ -124,6 +124,8 @@ site:
 在模型准备好逐文件目录预览后，使用 `scripts/normalize-note.mjs` 对 frontmatter、摘要、标签、日期和链接映射做确定性规范化。该脚本只是格式化和诊断助手；分类和确认对话仍由本 Skill 负责。
 
 ## 发布 HTML 正文
+
+HTML 正文是可选的发布方式。一般的 Wiki 发布请求默认使用 Markdown 正文。只有用户明确指定用 HTML 作为 Wiki 正文，例如「把这份 HTML 发布到 Wiki」，才使用以下同名配对流程。仅提供 HTML 作为来源时，按 Markdown 流程导入。为已有页面修改元数据时，沿用该页已确认的正文格式。
 
 将获准发布的 UTF-8 HTML 与同名 Markdown 放在同一目录，例如 `2026-12-08-report.html` 和 `2026-12-08-report.md`。Markdown 只保留 YAML frontmatter，结束分隔线后留空。Hub 使用 Markdown 的路径、标题、摘要、标签和发布状态，在文章正文区加载 HTML。`draft: true` 或删除标记适用于整篇文章。Markdown 已有正文时，先按重复笔记流程确认内容处理方式。保留正文的 Markdown 继续按 Markdown 渲染。
 

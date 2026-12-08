@@ -11,18 +11,18 @@ description: 将 WheelMaker 已发布的 Wiki 文章或目录、明确指定的�
 
 - 用 `wheelmaker cmd --command wiki --action list` 查看当前已发布的 Wiki 文章和目录。用 `--command gemini-notebook --action list --kind notebooks` 查拥有的笔记本，用 `--kind bindings` 查已有目录绑定。读取下一页使用 `--page-token`。用户指定共享笔记本时，可按其资源 ID 或官方链接预览。
 - 用户已指定目标时采用该目标。否则优先推荐最具体的目录绑定，再考虑上级目录绑定和项目主题。同名候选用资源 ID 或链接区分。只有用户明确希望以后沿用时才设置 `--remember-target`。
-- 单篇可用发布版文档 ID 或链接。目录默认包含子目录。同步目录时加 `--sync`，以便识别已从 Wiki 移除的来源。根目录用 `.`。文件用明确的项目相对路径。其他设备的文件先作为现有会话附件传给 Hub，再用附件 ID 选择。网页只收用户明确选中的公开 HTTPS URL。
+- 单篇可用发布版文档 ID 或链接。目录默认包含子目录。同步目录时加 `--sync`，以便识别已从 Wiki 移除的来源。根目录用 `.`。独立文件使用用户明确指定、当前机器可读取的路径。网页使用用户选中的公开 HTTPS URL。
 - 只从 Wiki 的发布版读取接口和用户选定的文件取材。私人 Vault、项目配置与 Google 凭据留在各自的可信边界。Google 未连接、未配置或授权失效时，引导用户到同机 Desktop 的 Hub 设置连接 Google 账号。
 
 ## 在原对话预览并确认
 
-要发布 Wiki，在 Skill 目录运行 `scripts/preview_wiki.py`。脚本固定发布版本，按范围读取正文和资源，并为每篇准备一个成品。有可嵌入图片时生成图文 PDF，其余生成 Markdown。普通超链接保留可见文字，外链或无法纳入的图片在预览中说明。脚本以 `gemini-notebook preview --manifest` 提交成品。
+在 Skill 目录用 Node 22 运行 `scripts/preview_sources.mjs`。工具按来源生成成品并提交预览。Wiki 和本地 Markdown 使用同一条规则：有本地或内嵌图片引用时生成一份 PDF，其余使用 Markdown。独立 Markdown 无需改写时保留原文件。远程图片保留为可点击链接。一篇静态 HTML 生成一份 PDF。已有 PDF 等受支持文件原样提交，公开网址作为网页来源提交。
 
-直接发布用户指定的项目文件、会话附件或公开网页时，可以重复传 `--file`、`--attachment` 或 `--url`。项目文件和附件需要 `--project-id`，附件还需要 `--session-id`。发布项目外明确指定的本地 Markdown 等文件时，可把该文件和成品清单放在同一个临时目录，再用 `--manifest` 提交。目标恰选 `--notebook` 或 `--new-notebook` 之一。`--dir` 指 Hub 状态目录。
+独立文件和公开网址分别用可重复的 `--file`、`--url`。独立文件的图片默认从文件所在目录读取。用户选定项目范围时，可用 `--asset-root` 指定该根目录。已有 PDF 等可以按会话附件 ID 直接预览，使用 Gemini CLI 的 `--attachment`、`--project-id` 和 `--session-id`。Markdown 或 HTML 附件需要先取得用户选定的本地副本，再走同一准备流程。
 
 ```text
-python scripts/preview_wiki.py --wiki-dir "Architecture" --sync --notebook "notebooks/<id>"
-wheelmaker cmd --command gemini-notebook --action preview --file "docs/summary.pdf" --project-id "<project-id>" --new-notebook "技术调研"
+node scripts/preview_sources.mjs --wiki-dir "Architecture" --sync --notebook "notebooks/<id>"
+node scripts/preview_sources.mjs --file "docs/guide.md" --file "docs/summary.pdf" --url "https://example.com/reference" --notebook "notebooks/<id>"
 ```
 
 按 Hub 回传的清单概括目录、Wiki 版本、Google 账号和目标笔记本。每篇 Wiki 文章占一个来源。报告实际发送格式，只有随正文发送的图片才列为内嵌图。保留链接、图片省略、原文件元数据、跳过和待清理等会影响发布决定的说明。工作区的计划清单按「名称」「简介」「类型」「目标笔记本」展示逐项结果。

@@ -1,15 +1,18 @@
 # 准备 Gemini Notebook 来源
 
-## 预览已发布的 Wiki
+## 预览来源
 
-从 Skill 目录运行 `scripts/preview_wiki.py`，用 `--wiki-dir` 选择递归目录，或重复传 `--wiki-page` 选择文章 ID 或链接。需要为单篇提供目录绑定上下文时使用 `--directory-context`。用户明确要求同步目录时才传 `--sync`。用户明确要求记住目标时才传 `--remember-target`。
+从 Skill 目录运行 `node scripts/preview_sources.mjs`。用 `--wiki-dir` 选择递归目录，或重复传 `--wiki-page` 选择文章 ID 或链接。可以加上用户明确指定的 `--file` 和 `--url`。目录同步使用 `--sync` 和现有目标笔记本。需要为单篇提供目录绑定上下文时使用 `--directory-context`。用户明确要求记住目标时才传 `--remember-target`。目标恰选 `--notebook` 或 `--new-notebook` 之一。`--dir` 指 Hub 状态目录。
 
 ```text
-python scripts/preview_wiki.py --wiki-dir "Lessons/RustStudy" --new-notebook "Rust Knowledge"
-python scripts/preview_wiki.py --wiki-dir "Lessons/RustStudy" --sync --notebook "notebooks/<id>"
+node scripts/preview_sources.mjs --wiki-dir "Lessons/RustStudy" --new-notebook "Rust Knowledge"
+node scripts/preview_sources.mjs --wiki-dir "Lessons/RustStudy" --sync --notebook "notebooks/<id>"
+node scripts/preview_sources.mjs --file "docs/guide.md" --file "out/report.html" --asset-root "." --notebook "notebooks/<id>"
 ```
 
-脚本通过本机 Wiki CLI 取得发布版本和已发布目录，并在该版本读取正文和引用资源。它调用 `prepare_wiki.py` 生成实际发送文件，在退出时清理临时输入和产物。只输出 Hub 的预览和确认链接。PDF 使用 Agent 环境可用的 Chromium 浏览器离线生成，可用 `--browser` 指定 Chrome 或 Edge 的可执行文件。Markdown 无需浏览器。
+Wiki 的正文和配图来自当前启用的发布版本，普通文件由本机 `document read` 读取。独立文件的配图按文档相对路径读取，默认限定在文件所在目录。项目 Markdown 引用上级目录中的图片时，可使用 `--asset-root` 指定用户选定的项目根目录。远程图片保留为可点击链接，缺失本地图在预览里说明。
+
+脚本只使用 Node 22 标准库，并在退出时清理临时输入与成品。PDF 使用本机 Chromium 离线生成，可用 `--browser` 指定 Chrome 或 Edge。Markdown、原文件和网页来源无需浏览器。脚本返回 Hub 的预览和确认链接。
 
 ## 预览已经准备好的资料
 

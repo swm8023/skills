@@ -23,7 +23,9 @@ description: 在固定的 WheelMaker Wiki Vault 中创建、导入、分类和�
 wheelmaker cmd --command wiki --action prepare
 ```
 
-如果用户已提供 Git URL，首次调用带上 `--git-url "<URL>"`。使用本地 Git 已配置的认证方式。CLI 若报告路径不存在或为空且缺少 URL，再向用户询问远程仓库地址。非空目录若不是以 `data/` 为根的 Git worktree，停止并保留其中的文件。没有 URL 时由用户准备现有 worktree，Skill 不运行 `git init`。
+如果用户已提供 Git URL，首次调用带上 `--git-url "<URL>"`。初始化时，WheelMaker 使用本地 Git 已配置的认证方式，按深度 1 浅克隆远端默认分支。CLI 若报告路径不存在或为空且缺少 URL，再向用户询问远程仓库地址。非空目录若不是以 `data/` 为根的 Git worktree，停止并保留其中的文件。没有 URL 时由用户准备现有 worktree，Skill 不运行 `git init`。
+
+已有 Git worktree 继续沿用。将已有完整克隆改成浅克隆属于单独的本地维护，须由用户明确要求。替换本地 Git 元数据前，确认浅克隆包含当前启用的 Wiki 提交，并保留 Obsidian Vault 的路径、本地设置和已检出的 LFS 附件。
 
 Go 先验证 Git 根目录，再补齐缺失的默认配置、`content/` 和 `content/assets/`。读取配置及安装阅读器依赖由 WheelMaker 负责。
 

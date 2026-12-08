@@ -143,7 +143,7 @@ async function prepareSnapshot(scratch, index, readSnapshot, browser) {
 }
 
 export async function previewSources(options, invoke = invokeCLI) {
-  const {wikiDirectory, notebook, newNotebook, sync, rememberTarget, hubDir, assetRoot, browser} = options;
+  const {wikiDirectory, notebook, newNotebook, sync, rememberTarget, hubDir, assetRoot, browser, approvalSessionId} = options;
   const wikiPages = [...new Set(options.wikiPages ?? [])];
   const files = [...new Set((options.files ?? []).map(filename => path.resolve(filename)))];
   const urls = [...new Map((options.urls ?? []).map(urlSource).map(row => [row.key, row])).values()];
@@ -195,6 +195,7 @@ export async function previewSources(options, invoke = invokeCLI) {
     await writeFile(filename, JSON.stringify(manifest), {flag: 'wx', mode: 0o600});
     return await invoke([...cli, '--command', 'gemini-notebook', '--action', 'preview', '--manifest', filename,
       ...(sync ? ['--sync'] : []), ...(rememberTarget ? ['--remember-target'] : []),
+      ...(approvalSessionId ? ['--approval-session-id', approvalSessionId] : []),
       ...(notebook ? ['--notebook', notebook] : ['--new-notebook', newNotebook])]);
   } finally {
     await rm(scratch, {recursive: true, force: true, maxRetries: 3});
@@ -209,6 +210,7 @@ const commands = {
   notebook: {type: 'string'},
   'new-notebook': {type: 'string'},
   'asset-root': {type: 'string'},
+  'approval-session-id': {type: 'string'},
   'directory-context': {type: 'string'},
   dir: {type: 'string'},
   'hub-dir': {type: 'string'},
@@ -228,13 +230,14 @@ async function main() {
       throw new PreviewError(error.message, 'invalid_argument');
     }
     if (options.help) {
-      console.log('Usage: node preview_sources.mjs [--wiki-dir <dir> | --wiki-page <id-or-link> ...] [--file <path> ...] [--url <https-url> ...] (--notebook <id> | --new-notebook <title>)\nOptional: --asset-root <path> --directory-context <dir> --sync --remember-target --dir <hub-path> --browser <exe> --wheelmaker <exe>');
+      console.log('Usage: node preview_sources.mjs [--wiki-dir <dir> | --wiki-page <id-or-link> ...] [--file <path> ...] [--url <https-url> ...] (--notebook <id> | --new-notebook <title>)\nOptional: --approval-session-id <id> --asset-root <path> --directory-context <dir> --sync --remember-target --dir <hub-path> --browser <exe> --wheelmaker <exe>');
       return;
     }
     if (options.dir && options['hub-dir']) throw new PreviewError('Choose --dir once.', 'invalid_argument');
     const data = await previewSources({
       wikiDirectory: options['wiki-dir'], wikiPages: options['wiki-page'], files: options.file, urls: options.url,
       notebook: options.notebook, newNotebook: options['new-notebook'], assetRoot: options['asset-root'],
+      approvalSessionId: options['approval-session-id'],
       directoryContext: options['directory-context'], hubDir: options.dir || options['hub-dir'], sync: options.sync,
       rememberTarget: options['remember-target'], browser: options.browser, wheelmaker: options.wheelmaker,
     });

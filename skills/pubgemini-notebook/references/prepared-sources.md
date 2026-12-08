@@ -45,4 +45,4 @@ Wiki 的正文和配图来自当前启用的发布版本，普通文件由本机
 wheelmaker cmd --command gemini-notebook --action preview --manifest ./publication.json --notebook "notebooks/<id>"
 ```
 
-确认针对 Hub 已暂存的精确数据和目标。创建的预览与原始工作文件分开保存。变更文件、目录范围或目标时，重新生成预览并在原对话确认。
+确认针对 Hub 已暂存的精确数据和目标。使用 CLI 自动识别的当前会话，或通过 `--approval-session-id` 指定已知的当前 WheelMaker 会话。请用户在该对话发送预览返回的 `approvalReply`。通过 `status` 确认 Hub 已批准后使用同一计划 ID 发布。变更文件、目录范围或目标时，重新生成预览和确认消息。

@@ -27,6 +27,7 @@ test('previews one batch of Wiki, standalone Markdown, untouched PDF and public 
   const commands = [];
   const values = await previewSources({
     wheelmaker: 'wheelmaker-fixture', notebook: 'notebooks/test',
+    approvalSessionId: 'current-session',
     wikiPages: [publishedLink], files: ['draft.md', 'original.pdf'],
     urls: ['https://docs.example.com/guide#anchor'],
   }, async command => {
@@ -48,6 +49,7 @@ test('previews one batch of Wiki, standalone Markdown, untouched PDF and public 
       return {};
     }
     assert.ok(command.includes('preview'));
+    assert.equal(option(command, '--approval-session-id'), 'current-session');
     const filename = option(command, '--manifest');
     const manifest = JSON.parse(await readFile(filename, 'utf8'));
     assert.equal(manifest.revision, 'revision');

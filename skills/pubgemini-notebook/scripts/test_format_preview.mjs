@@ -26,6 +26,9 @@ test('prints Hub preview context, actual formats, dependencies, and the exact ap
   const result = run(JSON.stringify(preview({directory: '架构', revision: 'v1', items: [
     {displayName: '概述', description: '技术资料', type: 'PDF', status: 'pending', dependencies: [
       {displayName: '调用图', description: '随 PDF 发送', type: 'Embedded image'},
+      {displayName: '外链图', description: '以链接保留', type: 'Image link'},
+      {displayName: '内链', description: '仅保留文字', type: 'Link only'},
+      {displayName: '脚本', description: '已忽略交互元素', type: 'Omitted content'},
       {displayName: '截图', description: '本地文件缺失', type: 'Omitted image'},
     ]},
     {displayName: '旧版指南', type: 'Markdown', status: 'waitingForRemoval'},
@@ -38,7 +41,7 @@ test('prints Hub preview context, actual formats, dependencies, and the exact ap
   assert.ok(result.stdout.includes(`\`${planId}\``));
   assert.match(result.stdout, /\| 名称 \| 简介 \| 类型 \| 目标笔记本 \|/u);
   assert.match(result.stdout, /\| 概述 \| 技术资料 \| PDF \| 资料库 \|/u);
-  assert.match(result.stdout, /来源说明\*\*\n\n- 概述 · 已嵌入图片 · 调用图（随 PDF 发送）/u);
+  assert.match(result.stdout, /来源说明\*\*\n\n- 概述 · 已嵌入图片 · 调用图（随 PDF 发送）\n- 概述 · 远程图片链接 · 外链图（以链接保留）\n- 概述 · 纯文本链接 · 内链（仅保留文字）\n- 概述 · 已省略内容 · 脚本（已忽略交互元素）/u);
   assert.match(result.stdout, /需要核对或处理\*\*\n\n- 概述 · 未嵌入图片 · 截图（本地文件缺失）\n- 旧版指南 · 待移除旧来源\n- 过期资料 · 待清理（请核对后清理）/u);
   assert.equal(result.stdout.trimEnd().split('\n').at(-1), approvalReply);
 });

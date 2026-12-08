@@ -9,7 +9,7 @@ description: 将已发布的 WheelMaker Wiki、用户选定的本地文件、会
 
 ## 选择目标
 
-用 `wheelmaker cmd --command wiki --action list` 查发布版，用 `wheelmaker cmd --command gemini-notebook --action list --kind notebooks` 查笔记本，或用 `--kind bindings` 查目录绑定。用户指定的目标优先。推荐时从最具体的目录绑定查起，再考虑上级绑定和项目主题。同名项用资源 ID 或官方链接区分。用户明确希望以后沿用时才传 `--remember-target`。
+用 `wheelmaker cmd --command wiki --action list` 查发布版，用 `wheelmaker cmd --command gemini-notebook --action list --kind notebooks` 查笔记本（翻页传 `--page-token`），或用 `--kind bindings` 查目录绑定。用户指定的目标优先（共享笔记本可按资源 ID 或官方链接预览）。推荐时从最具体的目录绑定查起，再考虑上级绑定和项目主题。同名项用资源 ID 或官方链接区分。用户明确希望以后沿用时才传 `--remember-target`。
 
 ## 预览和确认
 
@@ -17,11 +17,11 @@ description: 将已发布的 WheelMaker Wiki、用户选定的本地文件、会
 
 ```text
 node scripts/preview_sources.mjs --wiki-dir "Architecture" --sync --notebook "notebooks/<id>" | node scripts/format_preview.mjs
-node scripts/preview_sources.mjs --file "docs/guide.md" --url "https://example.com/reference" --notebook "notebooks/<id>" | node scripts/format_preview.mjs
+node scripts/preview_sources.mjs --file "docs/guide.md" --file "docs/summary.pdf" --url "https://example.com/reference" --notebook "notebooks/<id>" | node scripts/format_preview.mjs
 wheelmaker cmd --command gemini-notebook --action preview --attachment <attachment-id> --project-id <project-id> --session-id <session-id> --notebook "notebooks/<id>" | node scripts/format_preview.mjs
 ```
 
-Markdown 或静态 HTML 附件先取得用户选定的本地副本，再使用 `--file`。其他支持的附件使用 `--attachment`。已有自备成品时可用[清单预览](references/prepared-sources.md)。CLI 需要会话 ID 时，给预览传 `--approval-session-id`，值为已知的当前 WheelMaker 会话 ID。
+本地文件（含项目内外 Markdown/HTML/PDF 等）统一走 `preview_sources.mjs --file`。Markdown 或静态 HTML 附件先取得用户选定的本地副本再走 `--file`；其他支持的会话附件走 `--attachment`（与 `--manifest` 互斥，不可与脚本来源混在同一批次）。已有自备成品时可用[清单预览](references/prepared-sources.md)。CLI 需要会话 ID 时，给预览传 `--approval-session-id`，值为已知的当前 WheelMaker 会话 ID。沙箱内若返回 `PERMISSION_DENIED`，不要误判 Hub 未启动，使用执行器授权机制在沙箱外重试同一命令。
 
 在助手回复中原样粘贴 `format_preview.mjs` 的输出。原对话收到确认句后，用 `--action status --plan-id <id>` 核对 `status: approved`。资料、范围、账号或目标变化时，重新预览并确认。
 

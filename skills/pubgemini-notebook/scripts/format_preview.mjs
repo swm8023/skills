@@ -13,6 +13,9 @@ const statuses = {
 const dependencyTypes = {
   'Embedded image': '已嵌入图片',
   'Omitted image': '未嵌入图片',
+  'Image link': '远程图片链接',
+  'Link only': '纯文本链接',
+  'Omitted content': '已省略内容',
   'Dependency summary': '其他依赖',
 };
 

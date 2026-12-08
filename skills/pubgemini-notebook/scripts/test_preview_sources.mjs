@@ -29,7 +29,7 @@ test('previews one batch of Wiki, standalone Markdown, untouched PDF and public 
     wheelmaker: 'wheelmaker-fixture', notebook: 'notebooks/test',
     approvalSessionId: 'current-session',
     wikiPages: [publishedLink], files: ['draft.md', 'original.pdf'],
-    urls: ['https://docs.example.com/guide#anchor'],
+    urls: ['https://docs.example.com/guide#anchor', 'https://DOCS.example.com.:443/guide#other'],
   }, async command => {
     commands.push(command);
     if (command.includes('wiki')) {

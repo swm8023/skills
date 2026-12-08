@@ -101,6 +101,7 @@ function urlSource(value) {
   if (url.protocol !== 'https:' || url.username || url.password) {
     throw new PreviewError('Select a public HTTPS URL.', 'invalid_argument');
   }
+  if (url.hostname.endsWith('.')) url.hostname = url.hostname.slice(0, -1);
   url.hash = '';
   url.searchParams.sort();
   const canonical = url.href;

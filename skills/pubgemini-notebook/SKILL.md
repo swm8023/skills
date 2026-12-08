@@ -5,21 +5,23 @@ description: 将 WheelMaker 已发布的 Wiki 文章或目录、明确指定的�
 
 # PubGemini Notebook
 
-用当前 Hub 的 `wheelmaker cmd --command gemini-notebook --action …` 查询、预览和发布。发布以用户在已登录的 WheelMaker 工作区确认的清单为准。由 Hub 读取发布版 Wiki、固定待发内容、保管授权并调用 Google。Skill 处理用户选择、预览和结果，只使用 CLI 返回的可发布信息。
+用 WheelMaker CLI 查询目标并提交已准备好的来源。Skill 选择资料、决定格式并生成文件。Hub 固定待发清单和字节，核验用户在已登录工作区的批准，再调用 Google。 [准备脚本和清单格式](references/prepared-sources.md)
 
 ## 选择资料和笔记本
 
-- 用 `--action list --kind wiki-dirs` 查询当前 Hub 已启用 Wiki 的已发布目录，用 `--action list --kind notebooks` 查询当前账号拥有的笔记本。需要更多结果时，用 `--page-token` 传入 `nextPageToken`。明确指定共享笔记本时，按其资源 ID 或官方链接验证。
-- 用户已指定目标时采用该目标。否则优先推荐最具体的目录绑定，再考虑上级目录绑定和项目主题。目录行的 `notebookId` 是已绑定目标。同名候选用资源 ID 或链接区分，交用户选择。只有用户明确希望以后沿用时才设置 `--remember-target`。
+- 用 `wheelmaker cmd --command wiki --action list` 查看当前已发布的 Wiki 文章和目录。用 `--command gemini-notebook --action list --kind notebooks` 查拥有的笔记本，用 `--kind bindings` 查已有目录绑定。读取下一页使用 `--page-token`。用户指定共享笔记本时，可按其资源 ID 或官方链接预览。
+- 用户已指定目标时采用该目标。否则优先推荐最具体的目录绑定，再考虑上级目录绑定和项目主题。同名候选用资源 ID 或链接区分。只有用户明确希望以后沿用时才设置 `--remember-target`。
 - 单篇可用发布版文档 ID 或链接。目录默认包含子目录。同步目录时加 `--sync`，以便识别已从 Wiki 移除的来源。根目录用 `.`。文件用明确的项目相对路径。其他设备的文件先作为现有会话附件传给 Hub，再用附件 ID 选择。网页只收用户明确选中的公开 HTTPS URL。
-- 从发布目录清单确定 Wiki 范围。私人 Vault 内容、项目配置和凭据由 Hub 保管。遇到权限、路径或文件类型错误，报告 Hub 的结果，请用户改选可发布资料。Google 未连接、未配置或授权失效时，引导用户到同机 Desktop 的 Hub 设置连接 Google 账号。
+- 只从 Wiki 的发布版读取接口和用户选定的文件取材。私人 Vault、项目配置与 Google 凭据留在各自的可信边界。Google 未连接、未配置或授权失效时，引导用户到同机 Desktop 的 Hub 设置连接 Google 账号。
 
 ## 在原对话预览并确认
 
-调用 `--action preview`。为每项重复传 `--wiki-page`、`--file`、`--attachment` 或 `--url`，或者用 `--wiki-dir` 选择目录。文件和附件都需要 `--project-id`，附件还需要 `--session-id`。目标恰选 `--notebook` 或 `--new-notebook` 之一。给单篇指定选择或保存绑定所用的目录时，可加 `--directory-context`。`--dir` 指 Hub 状态目录，Wiki 目录使用 `--wiki-dir`。
+要发布 Wiki，在 Skill 目录运行 `scripts/preview_wiki.py`。脚本固定发布版本，按范围读取正文和资源，并为每篇准备一个成品。有可嵌入图片时生成图文 PDF，其余生成 Markdown。普通超链接保留可见文字，外链或无法纳入的图片在预览中说明。脚本以 `gemini-notebook preview --manifest` 提交成品。
+
+直接发布用户指定的项目文件、会话附件或公开网页时，可以重复传 `--file`、`--attachment` 或 `--url`。项目文件和附件需要 `--project-id`，附件还需要 `--session-id`。发布项目外明确指定的本地 Markdown 等文件时，可把该文件和成品清单放在同一个临时目录，再用 `--manifest` 提交。目标恰选 `--notebook` 或 `--new-notebook` 之一。`--dir` 指 Hub 状态目录。
 
 ```text
-wheelmaker cmd --command gemini-notebook --action preview --wiki-dir "Architecture" --sync --notebook "notebooks/<id>"
+python scripts/preview_wiki.py --wiki-dir "Architecture" --sync --notebook "notebooks/<id>"
 wheelmaker cmd --command gemini-notebook --action preview --file "docs/summary.pdf" --project-id "<project-id>" --new-notebook "技术调研"
 ```
 

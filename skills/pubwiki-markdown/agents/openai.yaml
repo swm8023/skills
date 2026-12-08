@@ -1,6 +1,6 @@
 interface:
   display_name: "PubWiki Markdown"
-  short_description: "创建、整理并发布 Wiki Markdown"
+  short_description: "创建、整理并发布 Wiki Markdown 或 HTML 正文"
   default_prompt: "使用 $pubwiki-markdown 将这些长期知识整理到本地 WheelMaker Wiki。"
 
 policy:

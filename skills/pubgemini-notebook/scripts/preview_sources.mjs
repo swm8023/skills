@@ -230,7 +230,24 @@ async function main() {
       throw new PreviewError(error.message, 'invalid_argument');
     }
     if (options.help) {
-      console.log('Usage: node preview_sources.mjs [--wiki-dir <dir> | --wiki-page <id-or-link> ...] [--file <path> ...] [--url <https-url> ...] (--notebook <id> | --new-notebook <title>)\nOptional: --approval-session-id <id> --asset-root <path> --directory-context <dir> --sync --remember-target --dir <hub-path> --browser <exe> --wheelmaker <exe>');
+      console.log(`Usage: node preview_sources.mjs [sources] (--notebook <id-or-link> | --new-notebook <title>) [options]
+
+Sources:
+  --wiki-dir <dir>              Published Wiki directory and descendants. Use . for the root.
+  --wiki-page <id-or-link>      Published Wiki article. Repeat for multiple articles.
+  --file <path>                Selected local file. Repeat for multiple files.
+  --url <https-url>             Selected public webpage. Repeat for multiple URLs.
+
+Options:
+  --sync                       Check for removed sources in the selected Wiki directory.
+  --directory-context <dir>    Associate individual sources with a Wiki directory.
+  --remember-target            Save the directory binding after approval and publication.
+  --approval-session-id <id>   WheelMaker conversation where the user will approve.
+  --asset-root <path>          Selected root for local images. Defaults to the document's directory.
+  --browser <exe>               Chrome or Edge for PDF output. Overrides WHEELMAKER_NOTEBOOK_PDF_BROWSER.
+  --dir <hub-path>              Hub state directory.
+  --wheelmaker <exe>            WheelMaker executable.
+  --help                       Show this help.`);
       return;
     }
     if (options.dir && options['hub-dir']) throw new PreviewError('Choose --dir once.', 'invalid_argument');

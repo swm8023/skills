@@ -320,14 +320,27 @@ function stripSuffix(value) {
 export function buildPathMap(entries = []) {
   const map = new Map();
   const collisions = [];
+  const sources = new Map();
   const targets = new Map();
   for (const entry of entries) {
     const sourcePath = normalizeRelative(entry.sourcePath);
     const targetPath = normalizeRelative(entry.targetPath);
     if (!sourcePath || !targetPath) continue;
+    if (!sources.has(sourcePath)) sources.set(sourcePath, new Set());
+    const destinations = sources.get(sourcePath);
+    if (destinations.has(targetPath)) continue;
+    destinations.add(targetPath);
     const existing = targets.get(targetPath);
     if (existing && existing !== sourcePath) collisions.push({ targetPath, sourcePaths: [existing, sourcePath] });
     else targets.set(targetPath, sourcePath);
+  }
+  for (const [sourcePath, destinations] of sources) {
+    const targetPaths = [...destinations];
+    if (targetPaths.length > 1) {
+      collisions.push({ sourcePath, targetPaths });
+      continue;
+    }
+    const [targetPath] = targetPaths;
     map.set(sourcePath, targetPath);
     if (/\.md$/iu.test(sourcePath)) map.set(stripSuffix(sourcePath), targetPath);
   }
@@ -350,7 +363,14 @@ function isExternalTarget(value) {
 }
 
 function mappingFor(rawTarget, sourcePath, map) {
-  const target = decodeURIComponent(rawTarget).replace(/\\/gu, '/');
+  if (isExternalTarget(rawTarget)) return null;
+  let decoded = rawTarget;
+  try {
+    decoded = decodeURIComponent(rawTarget);
+  } catch {
+    // Obsidian links can contain unescaped percent signs in filenames.
+  }
+  const target = decoded.replace(/\\/gu, '/');
   if (isExternalTarget(target)) return null;
   const candidate = normalizeRelative(path.posix.join(path.posix.dirname(normalizeRelative(sourcePath)), target));
   const candidates = [candidate];
@@ -468,9 +488,8 @@ export function normalizeNote({
   const parsed = parseFrontmatter(summaryResult.source, sourcePath || 'note.md');
   const metadata = { ...parsed.metadata };
   const resolvedTitle = stringValue(title) || stringValue(metadata.title) || titleFromPath(sourcePath, parsed.body);
-  const resolvedDate = DATE_RE.test(String(date || ''))
-    ? String(date)
-    : (DATE_RE.test(String(metadata.date || '')) ? String(metadata.date) : new Date().toISOString().slice(0, 10));
+  const resolvedDate = [metadata.date, date].find((value) => typeof value === 'string' && DATE_RE.test(value))
+    ?? new Date().toISOString().slice(0, 10);
   const existingDescription = stringValue(metadata.description) || stringValue(metadata.summary);
   const resolvedDescription = stringValue(description) || existingDescription || summaryResult.summary;
   const resolvedTags = collectTags({ tags: [...tagValues(metadata.tags), ...tagValues(tags)] }, parsed.body);
@@ -488,9 +507,10 @@ export function normalizeNote({
   if (resolvedAliases.length) normalizedMetadata.aliases = resolvedAliases;
   else delete normalizedMetadata.aliases;
   const body = parsed.body.replace(/^\n+/u, '').replace(/\s*$/u, '\n');
+  const suggestedFilename = `${resolvedDate}-${englishSlug(resolvedTitle)}.md`;
   const filename = targetPath
     ? path.posix.basename(normalizeRelative(targetPath))
-    : (sourcePath ? path.posix.basename(normalizeRelative(sourcePath)) : `${resolvedDate}-${englishSlug(resolvedTitle)}.md`);
+    : (sourcePath ? path.posix.basename(normalizeRelative(sourcePath)) : suggestedFilename);
   const finalTargetPath = targetPath ? normalizeRelative(targetPath) : filename;
   return {
     metadata: normalizedMetadata,
@@ -498,6 +518,7 @@ export function normalizeNote({
     body,
     content: `${serializeFrontmatter(normalizedMetadata)}\n\n${body}`,
     filename,
+    suggestedFilename,
     targetPath: finalTargetPath,
     summary: summaryResult.summary,
     summaryRemoved: summaryResult.removed,
@@ -512,25 +533,48 @@ export function normalizeNote({
 
 function parseCli(argv) {
   const values = {};
+  const flags = ['--input', '--output', '--title', '--description', '--date', '--source-path', '--target-path', '--path-map'];
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
-    if (!['--input', '--output', '--title', '--description', '--date'].includes(flag)) throw new Error(`unknown normalizer argument ${flag}`);
+    if (!flags.includes(flag)) throw new Error(`unknown normalizer argument ${flag}`);
     const value = argv[index + 1];
     if (!value || value.startsWith('--')) throw new Error(`${flag} requires a value`);
     values[flag.slice(2)] = value;
     index += 1;
   }
   if (!values.input || !values.output) throw new Error('usage: node normalize-note.mjs --input <source.md> --output <target.md>');
+  if (values['path-map'] && (!values['source-path'] || !values['target-path'])) {
+    throw new Error('--path-map requires --source-path and --target-path for the logical note paths');
+  }
   return values;
+}
+
+async function readPathMap(filename) {
+  const json = await readFile(filename, 'utf8');
+  const entries = JSON.parse(json.replace(/^\uFEFF/u, ''));
+  if (!Array.isArray(entries) || !entries.every((entry) => stringValue(entry?.sourcePath) && stringValue(entry?.targetPath))) {
+    throw new Error('--path-map must be a JSON array of entries with non-empty sourcePath and targetPath strings');
+  }
+  return buildPathMap(entries);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const values = parseCli(process.argv.slice(2));
     const source = await readFile(values.input, 'utf8');
-    const result = normalizeNote({ ...values, source, sourcePath: path.basename(values.input), targetPath: values.output });
-    await writeFile(values.output, result.content, 'utf8');
-    console.log(JSON.stringify({ targetPath: result.targetPath, metadata: result.metadata, diagnostics: result.diagnostics }, null, 2));
+    const sourcePath = values['source-path'] ?? path.basename(values.input);
+    const targetPath = values['target-path'] ?? values.output;
+    const result = normalizeNote({ ...values, source, sourcePath, targetPath });
+    let content = result.content;
+    const { diagnostics } = result;
+    if (values['path-map']) {
+      const { map, collisions } = await readPathMap(values['path-map']);
+      const rewritten = rewriteLinks(result.body, map, { sourcePath, targetPath });
+      content = `${result.frontmatter}\n\n${rewritten.content}`;
+      Object.assign(diagnostics, { collisions, unresolved: rewritten.unresolved });
+    }
+    await writeFile(values.output, content, 'utf8');
+    console.log(JSON.stringify({ targetPath: result.targetPath, suggestedFilename: result.suggestedFilename, metadata: result.metadata, diagnostics }, null, 2));
   } catch (error) {
     console.error(error?.stack || error?.message || error);
     process.exitCode = 1;

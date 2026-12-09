@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { access, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('debug skill references packaged fix-contract validator and required handoff fields', async () => {
+  const skill = await readFile(path.join(skillRoot, 'SKILL.md'), 'utf8');
+  assert.match(skill, /scripts\/validate-fix-contract\.mjs/u, 'SKILL.md must reference scripts/validate-fix-contract.mjs');
+  for (const key of ['root_cause', 'evidence', 'repro', 'fix_scope', 'acceptance', 'verification', 'risks', 'diagnostic_artifacts']) {
+    assert.match(skill, new RegExp(`\\b${key}\\b`, 'u'), `SKILL.md must document ${key}`);
+  }
+  await access(path.join(skillRoot, 'scripts/validate-fix-contract.mjs'));
+});

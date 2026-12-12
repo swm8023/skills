@@ -1,0 +1,49 @@
+{
+  "SKILL.md": {
+    "title": "# write-doc",
+    "links": [
+      "references/write-technical.md",
+      "references/write-zh.md",
+      "references/mermaid-diagrams/index.md",
+      "references/optimize-zh.md",
+      "references/review-doc.md"
+    ],
+    "frontmatter": "---\nname: write-doc\ndescription: 用户点名或工作流明确委托中文正文写作时使用。参考 Diátaxis、Google developer style、STE 和 Global English 的中文适用原则，完成起草、子代理优化和独立复核，按需使用 Mermaid 图示。\n---"
+  },
+  "references/optimize-zh.md": {
+    "title": "# optimize-zh",
+    "links": [
+      "https://github.com/blader/humanizer/blob/v3.0.0/SKILL.md",
+      "https://github.com/op7418/Humanizer-zh/pull/39",
+      "https://github.com/hardikpandya/stop-slop",
+      "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+    ]
+  },
+  "references/review-doc.md": {
+    "title": "# review-doc",
+    "links": []
+  },
+  "references/write-technical.md": {
+    "title": "# write-technical",
+    "links": []
+  },
+  "references/write-zh.md": {
+    "title": "# write-zh",
+    "links": []
+  },
+  "vendor": {
+    "references/mermaid-diagrams/index.md": "dcccdf039e9c75be257fa5a7d762925118592dc1303652cee97b08b427b321c8",
+    "references/mermaid-diagrams/LICENSE": "4b4447da5344f8b2d3a8a19ba8366d1ac7a24d9ab4690bd04576dc772ddf8321",
+    "references/mermaid-diagrams/references/advanced-features.md": "397203a6a72bccf6beea7a891c31007660e57396acfda84f22dcfb4c07cbe0fa",
+    "references/mermaid-diagrams/references/architecture-diagrams.md": "2cc9629ae4f3c82f7495937bf0d3c426c2e20f5b325fc5b3998d32a98d839d54",
+    "references/mermaid-diagrams/references/c4-diagrams.md": "c062263f8101f5da78c6202b000b79848b1f3d0a7fb4a88fdd777ec1a87e9c22",
+    "references/mermaid-diagrams/references/class-diagrams.md": "732e32676c397b4f8b08a48c67fa08d26572ba9fbf9bd5251dec44d4d31a133d",
+    "references/mermaid-diagrams/references/erd-diagrams.md": "b5fe268baecce3de92c97627fc9b558df42be87c17d9d6e7577bfa35185b1216",
+    "references/mermaid-diagrams/references/flowcharts.md": "e5716f510c94e3474c1db9f166ff2481194f20c10602df0b3a5c6091d25301bd",
+    "references/mermaid-diagrams/references/mindmaps.md": "8d85bfe9d4c9baada1951ba95db34e13e81d3a019bf4c6c877b8378e34acbfdf",
+    "references/mermaid-diagrams/references/sequence-diagrams.md": "9c016fd7c51f7f9d155ca156fb19649bdcf56c98a76fc8572a2b3d54098a1fef",
+    "references/mermaid-diagrams/references/UPSTREAM.md": "a6ba24e4ec56f7711f10ca4ee10c2a01d08167673771379ab25aeb57b761fba8",
+    "LICENSE": "4afb9e0c59b46b97a5a36b7dbc7519d168b64e5335ff8af3d9ff0008195ccaf4"
+  },
+  "metadata": "3b7182e26a7332f55aa881223a09d16e8066f21e693f0548bf84be46a5b23da5"
+}

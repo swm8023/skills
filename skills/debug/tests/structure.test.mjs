@@ -14,3 +14,13 @@ test('debug skill references packaged fix-contract validator and required handof
   }
   await access(path.join(skillRoot, 'scripts/validate-fix-contract.mjs'));
 });
+
+test('the handoff retains its owner, Git stages and terminal boundary', async () => {
+  const text = await readFile(path.join(skillRoot, 'SKILL.md'), 'utf8');
+  const section = text.split('\n').find((line) => line.includes('Git 计划')) ?? '';
+  for (const token of ["implement", "prepare", "checkpoint", "finalize"]) {
+    const check = (excerpt) => assert.match(excerpt, new RegExp('\\b' + token + '\\b', 'u'), 'restore handoff field ' + token);
+    check(section);
+    assert.throws(() => check(section.replaceAll(token, 'omitted')), assert.AssertionError);
+  }
+});

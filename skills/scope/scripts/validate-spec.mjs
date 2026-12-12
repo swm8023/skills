@@ -17,17 +17,24 @@ const PLACEHOLDER_TOKEN_RE = /\b(?:TBD|TODO)\b|待定|待补充|待确认/iu;
 const TEMPLATE_ANGLE_RE = /<[^<>\n`]{1,40}>/gu;
 const PLAN_LEAK_RE = /^(?:- \[ \] \*\*Step\b|### Task \d+:)/u;
 
-function stripCodeFences(markdown) {
+function isDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function stripCodeFences(markdown, errors) {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const out = [];
   let fence = null;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    const fenceMatch = line.match(/^(`{3,}|~{3,})/u);
-    if (fenceMatch) {
-      if (!fence) {
-        fence = fenceMatch[1][0];
-      } else if (line.startsWith(fence.repeat(3))) {
+    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
+    if (fence || fenceMatch) {
+      if (fenceMatch && !fence) {
+        fence = { marker: fenceMatch[1][0], length: fenceMatch[1].length, lineNo: i + 1 };
+      } else if (fenceMatch && fenceMatch[1][0] === fence.marker &&
+        fenceMatch[1].length >= fence.length && fenceMatch[2].trim() === '') {
         fence = null;
       }
       out.push({ lineNo: i + 1, text: '', raw: line, inFence: true });
@@ -35,6 +42,7 @@ function stripCodeFences(markdown) {
     }
     out.push({ lineNo: i + 1, text: fence ? '' : line, raw: line, inFence: Boolean(fence) });
   }
+  if (fence) errors.push(`fence: line ${fence.lineNo} must close with the same marker and at least ${fence.length} characters`);
   return out;
 }
 
@@ -64,7 +72,7 @@ function sliceSection(lines, startLineNo, endLineNo) {
 
 export function validateSpecContent(markdown, options = {}) {
   const errors = [];
-  const lines = stripCodeFences(markdown);
+  const lines = stripCodeFences(markdown, errors);
   const nonEmptyTop = lines.filter((l) => !l.inFence && l.text.trim() !== '').slice(0, 6);
 
   // 1. Filename check when requested or path looks like docs/scope/
@@ -72,7 +80,7 @@ export function validateSpecContent(markdown, options = {}) {
     const normalized = options.filePath.replace(/\\/g, '/');
     if (options.checkFilename === true || /(?:^|\/)docs\/scope\/[^/]+$/u.test(normalized)) {
       const base = path.basename(normalized);
-      if (!SPEC_FILENAME_RE.test(base)) {
+      if (!SPEC_FILENAME_RE.test(base) || !isDate(base.slice(0, 10))) {
         errors.push(`filename: "${base}" must match YYYY-MM-DD-<kebab-case-slug>.md`);
       }
     }
@@ -92,9 +100,29 @@ export function validateSpecContent(markdown, options = {}) {
   if (options.requireApproved && !headerLines.some((l) => /^> 状态：已批准 \d{4}-\d{2}-\d{2}$/u.test(l))) {
     errors.push('header: expected approved status "> 状态：已批准 YYYY-MM-DD"');
   }
+  for (const prefix of ['> 由 scope skill 于 ', '> 状态：', '> 读者：']) {
+    if (headerLines.filter((line) => line.startsWith(prefix)).length > 1) {
+      errors.push(`header: keep one authoritative metadata line for "${prefix}"`);
+    }
+  }
+  for (const line of headerLines) {
+    if (HEADER_GEN_RE.test(line) || HEADER_STATUS_RE.test(line)) {
+      const date = line.match(/\d{4}-\d{2}-\d{2}/u)?.[0];
+      if (date && !isDate(date)) errors.push(`header: "${date}" must be a real YYYY-MM-DD date`);
+    }
+  }
 
   // 3. Heading structure
   const headings = parseHeadings(lines);
+  // Count schema sections at their own level; a topic may share a section's words.
+  const requiredGroups = [[2, REQUIRED_H2], [3, [...REQUIRED_BASELINE_H3, ...REQUIRED_DESIGN_H3]], [4, REQUIRED_TECH_H4]];
+  for (const [level, titles] of requiredGroups) {
+    for (const title of titles) {
+      if (headings.filter((h) => h.level === level && h.title === title).length > 1) {
+        errors.push(`headings: keep one authoritative section for "${title}"`);
+      }
+    }
+  }
   const h1s = headings.filter((h) => h.level === 1);
   if (h1s.length !== 1) {
     errors.push(`headings: expected exactly 1 H1 title, found ${h1s.length}`);
@@ -146,17 +174,22 @@ export function validateSpecContent(markdown, options = {}) {
   for (const h of headings) {
     if (h.level === 2 && ['目标', '验收'].includes(h.title)) {
       const end = nextHeadingAtOrAbove(2, h.lineNo)?.lineNo;
-      const body = sliceSection(lines, h.lineNo, end).filter((l) => !l.inFence && l.text.trim() !== '');
+      const body = sliceSection(lines, h.lineNo, end).filter((l) => !l.inFence && l.text.trim() !== '' && !/^#{1,6}\s/u.test(l.text));
       if (body.length === 0) {
         errors.push(`section: "## ${h.title}" must not be empty`);
       }
     }
     if (h.level === 3 && ['需求决策', '技术决策', '功能设计', '预估改动面'].includes(h.title)) {
       const end = nextHeadingAtOrAbove(3, h.lineNo)?.lineNo;
-      const body = sliceSection(lines, h.lineNo, end).filter((l) => !l.inFence && l.text.trim() !== '');
+      const body = sliceSection(lines, h.lineNo, end).filter((l) => !l.inFence && l.text.trim() !== '' && !/^#{1,6}\s/u.test(l.text));
       if (body.length === 0) {
         errors.push(`section: "### ${h.title}" must not be empty`);
       }
+    }
+    if (h.level === 4 && REQUIRED_TECH_H4.includes(h.title)) {
+      const end = nextHeadingAtOrAbove(4, h.lineNo)?.lineNo;
+      const body = sliceSection(lines, h.lineNo, end).filter((l) => !l.inFence && l.text.trim() !== '' && !/^#{1,6}\s/u.test(l.text));
+      if (body.length === 0) errors.push(`section: "#### ${h.title}" must contain design prose`);
     }
   }
 
@@ -169,13 +202,14 @@ export function validateSpecContent(markdown, options = {}) {
     }
     for (const b of bullets) {
       const content = b.text.replace(/^\s*-\s+/u, '');
-      const arrowIdx = content.indexOf('→') !== -1 ? content.indexOf('→') : content.indexOf('->');
-      const afterArrow = arrowIdx !== -1 ? content.slice(arrowIdx + 1) : '';
-      const hasEvidence =
-        afterArrow.includes('；') ||
-        afterArrow.includes(';') ||
-        /(?:为证据|验证|单测|测试|核查|检查|证据)/u.test(afterArrow);
-      if (arrowIdx === -1 || !hasEvidence) {
+      const arrow = /→|->/u.exec(content);
+      const scenario = arrow ? content.slice(0, arrow.index).trim() : '';
+      const afterArrow = arrow ? content.slice(arrow.index + arrow[0].length).trim() : '';
+      // Preserve keyword evidence syntax accepted by the original API.
+      const evidenceMarker = /[；;]/u.exec(afterArrow) ?? /(?:为证据|验证|单测|测试|核查|检查|证据)/u.exec(afterArrow);
+      const outcome = evidenceMarker ? afterArrow.slice(0, evidenceMarker.index).trim() : '';
+      const evidence = evidenceMarker ? afterArrow.slice(evidenceMarker.index + evidenceMarker[0].length).trim() : '';
+      if (!scenario || !outcome || !evidence) {
         errors.push(`acceptance: line ${b.lineNo} must follow "<场景或约束 → 可观察结果；验证证据>"`);
       }
     }

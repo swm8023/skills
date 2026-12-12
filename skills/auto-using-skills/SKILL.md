@@ -4,30 +4,34 @@ description: Use at the start of every task to select applicable skills. Routes 
 ---
 
 <SUBAGENT-STOP>
-如果你是作为 subagent 被派遣来执行某个特定任务，请跳过这个 skill。
+被派遣执行特定任务的 subagent 跳过本 skill。
 </SUBAGENT-STOP>
 
 # auto-using-skills
 
 ## 核心规则
 
-在任何回复、澄清、读文件、写代码或运行命令之前，先检查 skill；哪怕只有 1% 可能适用也必须调用工具读取当前版本，不凭记忆执行，不因“任务简单”跳过。
+任何回复、澄清、读文件、写代码或运行命令前，先检查 skill；即使任务简单，只要有 1% 的可能适用，就用 Skill 工具读取当前版本，不凭记忆执行。想跳过时，停下重查。
 
-用户指令始终最高优先级；skill 决定**怎么做**，不覆盖用户明确说的**做什么**。调用后若不适用，说明原因并继续检查其他 skill。
+用户指令始终优先；skill 规定怎么做，不覆盖用户明确的目标。读后发现不适用时，说明原因，继续检查其他 skill。
 
-## 路由（按顺序判断）
+## 路由
 
-1. **用户点名 skill**：用户以 `$skill-name`、`/skill-name` 或明确点名要求时，先读取并执行该 skill（即使因仅限手动触发未出现在默认列表）。
-2. **仅限手动触发**：遵守 `disable-model-invocation: true`、`agents/openai.yaml` 中 `allow_implicit_invocation: false` 或仅限手动触发说明；普通的“review”“审查”“audit”不算点名，未点名时跳过它们并继续后续路由。
-3. **WheelMaker session 默认交接**：提供 session ID 且要求继续、总结、交接或未说明导出目的时，调用 `handoff`。
-4. **执行已确认契约**：用户已批准 spec、确认 `scope` 对话契约，或明确批准 `debug` 的证据充分修复契约时，调用 `implement`（bug 用 `source_kind: approved-fix`）。此项优先于第 5 条，即使确认消息再提“bug/失败/修复”。未满足契约与批准条件前，禁止直接修改生产代码（包括不得在 `debug` 内直接实施修复）。
-5. **新的 bug / failure**：报告坏了、报错、测试/构建失败、flaky、变慢或非预期行为且尚无获批修复契约时，调用 `debug`；不跳过 `debug` 直接修，也不先走 `scope`。
-6. **项目知识 / wiki**：维护 `docs/wiki` 用 `wiki`；固定 WheelMaker Vault 检索用 `pubwiki-search`，写/发布用 `pubwiki-markdown`。按目标与路径选定一套，不同时启动双写。
-7. **未定需求**：加 feature、设计行为、改交互、新建系统、重构、规划或范围未清的审查，调用 `scope`。
-8. **Git 工作流**：纯只读调查、对话澄清、不落盘计划不调 `git-workflow`。首次持久化写入前须 `prepare`；独立工作单元验证后按需 `checkpoint`；任务结束或外部 handoff 前须 `finalize`（`prepare` 不能替代 `finalize`；偏好要求自动提交/推送时须完成动作或给明确 blocker，不能仅写“未提交”结束）。调用须写明阶段；转交时 `git_state: prepared` 继承上下文，`unprepared` 才 `prepare`。
-9. **其他匹配 skill**：description 命中当前任务即调用，但不得绕过第 2 条限制。
+按下表顺序判断；Git 生命周期与实施约束仍须遵守，不因前面命中而跳过。
+
+| 顺序 | 条件与约束 | 目标 |
+| --- | --- | --- |
+| 1 | 用户点名时先调用。 | 用户点名的 skill |
+| 2 | 遵守 `disable-model-invocation: true`、`agents/openai.yaml` 中的 `allow_implicit_invocation: false` 及手动触发声明。仅 `$skill-name`、`/skill-name` 或明确要求使用该 skill 算点名，普通的“review”“审查”“audit”不算。未点名就跳过受限 skill，继续后续路由；意图或 description 相似也不能绕过限制。 | — |
+| 3 | 用户提供 WheelMaker session ID，要求继续、总结、交接，或未说明导出目的。 | `handoff` |
+| 4 | spec 已获用户批准、scope 的对话内实施契约已确认，或 debug 的修复契约证据充分且获用户明确批准。bug 传 `source_kind: approved-fix`；优先于通用 bug 路由，即使确认消息再提“bug”“失败”或“修复”。 | `implement` |
+| 5 | 尚无获批修复契约的新 bug：坏了、报错、测试或 build 失败、flaky、变慢、性能退化、行为不符预期。先调查，不走 scope，也不直接修。 | `debug` |
+| 6 | 项目长期知识的沉淀、查找、整理、迁移及 `docs/wiki` 维护走 wiki；固定 WheelMaker Vault 的检索走 pubwiki-search，写入、发布走 pubwiki-markdown。按用户目标和已有路径选库，不同时启动两套写入流程。 | `wiki`、`pubwiki-search`、`pubwiki-markdown` |
+| 7 | feature、行为设计、交互变更、新建系统、重构、规划或 review 的范围未定。 | `scope` |
+| 8 | 只读调查、对话内澄清、不落盘计划不调用。首次持久化写入前须有 `prepare`；已验证的独立单元按需 `checkpoint`；任务结束或外部 handoff 前须 `finalize`。同任务跨 skill 继承 `git_state: prepared`，仅 `git_state: unprepared` 才 prepare。调用须注明阶段。偏好要求自动提交或推送时，完成动作或报告明确 blocker。 | `git-workflow` |
+| 9 | 生产代码的新行为、重构、行为变更均须先满足第 4 项，将已确认契约交给 implement，由它建立 Git 所有权并执行内置测试先行契约；本项不是独立入口。bug 须由 debug 形成并获批 `approved-fix` 后交接，不在 debug 内或仅凭“确认”消息直接改生产代码。 | `implement` |
+| 10 | description 命中当前任务时调用，仍受第 2 项限制。 | 匹配且可自动调用的 skill |
 
 ## 调用后
 
-1. 向用户声明：`Using [skill] to [purpose]`。
-2. skill 含 checklist 时逐项记为 todo，严格按内容执行后再回复。
+告诉用户 `Using [skill] to [purpose]`；有 checklist 就逐项登记 todo。严格执行 skill 后再回复用户。

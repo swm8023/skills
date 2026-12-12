@@ -16,25 +16,72 @@ const REQUIRED_ITEMS = [
 const UNRESOLVED_RE = /待确认|待定|待补充|\b(?:TBD|TODO)\b/iu;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}[。.]?$/u;
 
-export function parsePreferences(markdown) {
-  const fields = {};
+function preferenceEntries(markdown) {
+  const entries = [];
+  let fence = null;
   for (const rawLine of markdown.replace(/\r\n/g, '\n').split('\n')) {
     const line = rawLine.trim();
-    const m = line.match(/^-\s*([^：:]+)[：:]\s*(.+)$/u);
+    const marker = line.match(/^(`{3,}|~{3,})(.*)$/u);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+      continue;
+    }
+    if (marker) {
+      fence = marker[1];
+      continue;
+    }
+    const m = line.match(/^-\s*([^：:]+)[：:]\s*(.*)$/u);
     if (!m) continue;
     const key = m[1].trim();
     const val = m[2].trim();
     if (REQUIRED_ITEMS.includes(key)) {
-      fields[key] = val;
+      entries.push([key, val]);
     }
   }
-  return fields;
+  return entries;
+}
+
+export function parsePreferences(markdown) {
+  return Object.fromEntries(preferenceEntries(markdown));
+}
+
+function isCalendarDate(value) {
+  if (!DATE_RE.test(value)) return false;
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function deletesBaseline(cleanup, baseline) {
+  const target = new RegExp('(?:`' + escapeRegex(baseline) + '`|(?<![A-Za-z0-9_./-])' + escapeRegex(baseline) + '(?![A-Za-z0-9_./-])|基线(?:分支)?)', 'u');
+  for (const clause of cleanup.split(/[，,；;。\n]/u)) {
+    for (const deletion of clause.matchAll(/删除\s*/gu)) {
+      const prefix = clause.slice(0, deletion.index);
+      if (/(?:永不|不|禁止(?:任何)?|不得|不能|不要|勿)\s*$/u.test(prefix)) continue;
+      const remaining = clause.slice(deletion.index + deletion[0].length);
+      const nextDeletion = remaining.search(/(?:永不|禁止(?:任何)?|不得|不能|不要|勿|不)?(?:自动)?删除/u);
+      const action = nextDeletion < 0 ? remaining : remaining.slice(0, nextDeletion);
+      if (target.test(action)) return true;
+    }
+  }
+  return false;
 }
 
 export function validatePreferencesContent(markdown) {
   const errors = [];
   const conflicts = [];
   const fields = parsePreferences(markdown);
+
+  const seen = new Set();
+  for (const [key] of preferenceEntries(markdown)) {
+    if (seen.has(key)) errors.push(`duplicate: "${key}" must appear only once; combine the decision into one field`);
+    seen.add(key);
+  }
 
   for (const key of REQUIRED_ITEMS) {
     if (!fields[key]) {
@@ -49,8 +96,8 @@ export function validatePreferencesContent(markdown) {
   }
 
   if (fields['最后更新']) {
-    if (/YYYY-MM-DD/u.test(fields['最后更新']) || !DATE_RE.test(fields['最后更新'])) {
-      errors.push(`date: "最后更新" must be YYYY-MM-DD, got "${fields['最后更新']}"`);
+    if (!isCalendarDate(fields['最后更新'])) {
+      errors.push(`date: "最后更新" must be a real YYYY-MM-DD calendar date, got "${fields['最后更新']}"`);
     }
   }
 
@@ -69,9 +116,7 @@ export function validatePreferencesContent(markdown) {
   // Conflict check 2: Cleanup deletes baseline while baseline forbids deletion
   if (baselineBranch && fields['基线'] && fields['Cleanup']) {
     const forbidDelBase = /禁止.*删除基线|永不删除基线/u.test(fields['基线']);
-    const cleanupDeletesBase = new RegExp(`删除[^；;。]*\`?${baselineBranch}\`?(?!.*永不|.*不删除)`, 'u').test(fields['Cleanup'])
-      && !/永不删除基线|不删除基线/u.test(fields['Cleanup'])
-      && !/合入并\s*push\s*`?main`?\s*后/u.test(fields['Cleanup']);
+    const cleanupDeletesBase = deletesBaseline(fields['Cleanup'], baselineBranch);
     if (forbidDelBase && cleanupDeletesBase) {
       conflicts.push(`conflict(cleanup-baseline): Cleanup appears to delete baseline "${baselineBranch}" which is forbidden`);
     }
@@ -93,27 +138,29 @@ export function validatePreferencesContent(markdown) {
   };
 }
 
-async function main() {
-  const inputPath = process.argv[2];
+export async function runCli(args, io = {}) {
+  const inputPath = args[0];
+  const output = io.stdout ?? ((text) => console.log(text));
+  const error = io.stderr ?? ((text) => console.error(text));
   if (!inputPath) {
-    console.error('Usage: node validate-preferences.mjs <path/to/docs/user/git-preferences.md>');
-    process.exit(2);
+    error('Usage: node validate-preferences.mjs <path/to/docs/user/git-preferences.md>');
+    return 2;
   }
   let content;
   try {
     content = await readFile(inputPath, 'utf8');
   } catch (err) {
     if (err && err.code === 'ENOENT') {
-      console.log(JSON.stringify({ ok: false, exists: false, errors: ['missing-file: preferences file does not exist'], conflicts: [] }, null, 2));
-      process.exit(1);
+      output(JSON.stringify({ ok: false, exists: false, errors: ['missing-file: preferences file does not exist'], conflicts: [] }, null, 2));
+      return 1;
     }
     throw err;
   }
   const result = validatePreferencesContent(content);
-  console.log(JSON.stringify({ path: inputPath, exists: true, ok: result.ok, errors: result.errors, conflicts: result.conflicts }, null, 2));
-  process.exit(result.ok ? 0 : 1);
+  output(JSON.stringify({ path: inputPath, exists: true, ok: result.ok, errors: result.errors, conflicts: result.conflicts }, null, 2));
+  return result.ok ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main();
+  process.exitCode = await runCli(process.argv.slice(2));
 }

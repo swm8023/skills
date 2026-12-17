@@ -9,7 +9,7 @@ WheelMaker tracks this folder as a Project at `D:\Code\skills`. If the GitHub re
 ## Document writing
 
 [`write-doc`](skills/write-doc/SKILL.md) accepts explicit user requests and writing
-delegation from workflows such as `wiki`, `pubwiki-markdown`, and `zoom-out`.
+delegation from `pubwiki-markdown` and `zoom-out`.
 Its unified process reads `write-technical` and `write-zh`, drafts the content,
 delegates optimization to `optimize-zh`, and performs independent review with
 `review-doc`. Mermaid references support diagrams within the draft. The three

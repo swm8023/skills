@@ -18,6 +18,14 @@ const ROUTED_SKILLS = [
   'git-workflow',
 ];
 
+// Skills bundled directly by WheelMaker Hub (system:wheelmaker) rather than
+// shipped as sibling directories in this repository.
+const BUILTIN_ROUTED_SKILLS = new Set([
+  'handoff',
+  'pubwiki-search',
+  'pubwiki-markdown',
+]);
+
 async function readIfExists(filePath) {
   try {
     return await readFile(filePath, 'utf8');
@@ -80,6 +88,7 @@ function staticTargets(active) {
 function validateTargets(active, catalog) {
   const targets = staticTargets(active);
   for (const name of targets) {
+    if (BUILTIN_ROUTED_SKILLS.has(name)) continue;
     assert.ok(catalog.get(name)?.md, `restore ${name}/SKILL.md or correct the route target`);
   }
   for (const name of ROUTED_SKILLS) {
@@ -123,7 +132,7 @@ const [active, catalog] = await Promise.all([
   readFile(path.join(skillRoot, 'SKILL.md'), 'utf8'), readCatalog(),
 ]);
 
-test('every skill referenced as a route target in auto-using-skills exists on disk', () => {
+test('every local skill referenced as a route target in auto-using-skills exists on disk', () => {
   validateTargets(active, catalog);
 });
 
@@ -141,8 +150,8 @@ test('route targets preserve the original priority', () => {
 
 test('route checks reject missing, unknown, disguised, and reordered targets', () => {
   const missing = new Map(catalog);
-  missing.delete('handoff');
-  assert.throws(() => validateTargets(active, missing), /restore handoff\/SKILL.md/u);
+  missing.delete('debug');
+  assert.throws(() => validateTargets(active, missing), /restore debug\/SKILL.md/u);
   assert.throws(() => validateTargets(active.replace('| `handoff` |', '| `missing-skill` |'), catalog),
     /restore missing-skill\/SKILL.md/u);
   assert.throws(() => validateTargets(active.replace('| `handoff` |', '| `debug` |') + '\n`handoff`', catalog),

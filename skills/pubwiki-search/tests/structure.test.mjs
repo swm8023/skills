@@ -43,7 +43,9 @@ test('pubwiki-search contains its active instructions and complete upstream mate
   assert.doesNotMatch(active, /knowledge\.yaml/u);
   assert.doesNotMatch(state, /wiki\.config\.yaml|parseWikiConfig/u);
   assert.doesNotMatch(state, /knowledge\.yaml/u);
-  assert.match(active, /wheelmaker cmd --command wiki --action prepare/u);
+  assert.match(active, /wheelmaker`? MCP `?wiki`? tool \(`action: "prepare"`\)/u);
+  assert.doesNotMatch(active, /wheelmaker cmd/u);
+  assert.doesNotMatch(state, /wheelmaker cmd/u);
   assert.match(upstream, /03a22a8b563d1657cd1840b9f65000347a15a3b4/u);
   assert.doesNotMatch(active, /(?:^|[\/`])(?:lookup-knowledge|publish-knowledge)(?:$|[\/`])/u);
   assert.doesNotMatch(active, /--(?:config|data)\b/u);

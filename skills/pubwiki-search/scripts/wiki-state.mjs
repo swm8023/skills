@@ -74,7 +74,7 @@ async function gitRoot(data, { env = process.env } = {}) {
 export async function ensureWikiState({ env = process.env } = {}) {
   const paths = resolveWikiPaths({ env });
   if (!await exists(paths.data)) {
-    return { status: 'needs-setup', paths, message: 'The fixed Wiki Vault is missing; run wheelmaker cmd --command wiki --action prepare --git-url URL before searching.' };
+    return { status: 'needs-setup', paths, message: 'The fixed Wiki Vault is missing; call the wheelmaker MCP wiki tool with action "prepare" (and gitUrl if initializing an empty repo) before searching.' };
   }
   const root = await gitRoot(paths.data, { env });
   if (!root.valid) return { status: 'blocked', paths, message: 'The fixed Wiki data directory is not a Git worktree rooted at data/.' };

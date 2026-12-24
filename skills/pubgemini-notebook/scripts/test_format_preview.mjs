@@ -116,3 +116,15 @@ test('source metadata cannot add Markdown rows, links, raw HTML, or extra approv
   assert.doesNotMatch(markdown, /\[打开 Notebook\]|\u202e|^# Heading$/mu);
   assert.deepEqual(markdown.split('\n').filter(line => line.startsWith('确认发布 ')), [approvalReply]);
 });
+
+test('accepts direct wheelmaker MCP preview and error JSON payloads without CLI ok wrapper', () => {
+  const {data} = preview();
+  const okRes = formatPreview(data);
+  assert.equal(okRes.exitCode, 0);
+  assert.equal(okRes.markdown.split('\n').at(-1), approvalReply);
+
+  const errRes = formatPreview({code: 'reconnect_required', message: 'Reconnect Google account.'});
+  assert.equal(errRes.exitCode, 1);
+  assert.match(errRes.markdown, /reconnect_required/u);
+  assert.doesNotMatch(errRes.markdown, /确认发布/u);
+});

@@ -27,7 +27,7 @@ The `data/` directory must itself be a valid Git worktree. Check Git before
 searching. Search uses fixed content paths and does not read `wiki.config.yaml`.
 It never creates configuration, content directories, or a Git checkout. If the
 Vault is missing or is not a Git worktree rooted at `data/`, report the problem
-and point to `wheelmaker cmd --command wiki --action prepare`. Do not search
+and point to the `wheelmaker` MCP `wiki` tool (`action: "prepare"`). Do not search
 another Vault, the current working directory, or the whole machine.
 
 Use this Skill for explicitly requested local knowledge lookup. It can read

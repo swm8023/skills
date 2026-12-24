@@ -7,8 +7,8 @@ description: 在固定的 WheelMaker Wiki Vault 中创建、导入、分类和�
 
 ## 工作区和输入
 
-- 固定工作区为 `~/.wheelmaker/wiki/data/`，也是 Wiki Git 根目录。先运行 `wheelmaker cmd --command wiki --action prepare`。首次准备可传用户已提供的 `--git-url "<URL>"`，CLI 报缺少 URL 时再询问。准备失败时报告 CLI 错误，由用户处理现有工作树或另行授权 Git 元数据维护。
-- 需要对照已发布内容时，可用 `wheelmaker cmd --command wiki --action list`，再运行 `wheelmaker cmd --command wiki --action read --wiki-page "<标识>" --revision "<revision>" --output-dir "<临时目录下尚未创建的子路径>"` 读取已发布快照。可检查已确认的目标路径是否存在，同名文件的处理方式确认前保留原文件。
+- 固定工作区为 `~/.wheelmaker/wiki/data/`，也是 Wiki Git 根目录。先调用内置 `wheelmaker` 系统 MCP 的 `wiki` 工具：`{"action": "prepare"}`。首次准备可传用户已提供的 `gitUrl`，工具报缺少 URL 时再询问。准备失败时报告工具错误，由用户处理现有工作树或另行授权 Git 元数据维护。
+- 需要对照已发布内容时，可调用 `wheelmaker` MCP 的 `wiki` 工具 `{"action": "list"}`（按需传 `wikiDir`、`pageToken`），再调用 `{"action": "read", "arguments": {"wikiPage": "<标识>", "revision": "<revision>"}}` 读取已发布快照（省略 `outputDir` 时由 Hub 自动分配 `<stateDir>/.tmp/mcp-exports/` 下的快照目录并返回 `path`）。可检查已确认的目标路径是否存在，同名文件的处理方式确认前保留原文件。
 - 发布流程不得将私人 Wiki 源码、用户配置、项目路由或凭据交给固定导出引擎、Skill、浏览器或 Release Server。
 
 ## 准备候选稿
@@ -33,7 +33,7 @@ description: 在固定的 WheelMaker Wiki Vault 中创建、导入、分类和�
 
 ## 执行与验收
 
-1. 仅本地保存时，写入并核对已确认的精确文件。获准发布时，先运行 `wheelmaker cmd --command wiki --action status` 查看 `data.publishMode`。仅在 `auto` 模式自动发布。若需保存并自动发布，在正式写入前运行 `wheelmaker cmd --command wiki --action prepare --sync`。同步导致相关已发布参考或目标状态实质变化时，重新核对并确认受影响的预览。
-2. 获准保存并发布且模式为 `auto` 时，写入并验证同一批已确认文件，再用 `wheelmaker cmd --command wiki --action publish --commit --paths "<文件>" ...` 发布。每个实际变更文件各用一个 `--paths`，按 `data/` 相对路径传入，包含移动和删除涉及的旧路径。已授权重新发布现有内容时使用 `wheelmaker cmd --command wiki --action publish`。确认覆盖整个流程时直接执行。
-3. 检查退出码、`ok`、`data` 和 `error`。CLI 缺失或报错时报告实际结果，保留工作树和用户修改，勿绕过 CLI 自行 Git 发布或导出。若 `data.pushed` 为 true 后发布失败，先查发布结果和已推送的 `data.commit`。适合重试时用 `wheelmaker cmd --command wiki --action publish --revision "<commit>"` 发布同一提交。
+1. 仅本地保存时，写入并核对已确认的精确文件。获准发布时，先调用 `wheelmaker` MCP `wiki` 工具 `{"action": "status"}` 查看 `publishMode`。仅在 `auto` 模式自动发布。若需保存并自动发布，在正式写入前调用 `{"action": "prepare", "arguments": {"sync": true}}`。同步导致相关已发布参考或目标状态实质变化时，重新核对并确认受影响的预览。
+2. 获准保存并发布且模式为 `auto` 时，写入并验证同一批已确认文件，再调用 `wheelmaker` MCP `wiki` 工具 `{"action": "publish", "arguments": {"commit": true, "paths": ["<文件>", ...]}}` 发布。`paths` 列出每个实际变更文件的 `data/` 相对路径，包含移动和删除涉及的旧路径（可按需传 `message`、`gitUrl`）。已授权重新发布现有内容时调用 `{"action": "publish"}`。确认覆盖整个流程时直接执行。
+3. 检查 MCP 返回的 `isError`、错误对象 `{code, message, data}` 和成功 JSON 字段。工具缺失或报错时报告实际结果，保留工作树和用户修改，勿绕过 `wheelmaker` MCP 自行 Git 发布或导出。若 `pushed` 为 true 后发布失败，先查发布结果和已推送的 `commit`。适合重试时调用 `{"action": "publish", "arguments": {"revision": "<commit>"}}` 发布同一提交。
 4. 发布后使用已认证的线上入口核验成功，按本次变更检查目录、搜索、标签、正文、链接和附件。HTML 再查静态内容可搜索、图片加载、交互和 CDN 依赖。将实际验收结果、仍待确认的现象以及发生的部分写入或推送如实报告。

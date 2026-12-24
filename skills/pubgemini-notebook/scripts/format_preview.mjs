@@ -98,12 +98,14 @@ function previewRows(plan) {
 }
 
 export function formatPreview(result) {
-  if (result?.ok === false && filled(result.error?.code) && filled(result.error?.message)) {
-    const {code, message} = result.error;
+  const errorDetail = result?.ok === false ? result.error : (result?.ok === undefined ? result : undefined);
+  if (filled(errorDetail?.code) && filled(errorDetail?.message)) {
+    const {code, message} = errorDetail;
     const visibleCode = /^[a-zA-Z0-9_-]+$/u.test(code) ? `\`${code}\`` : plain(code);
     return {markdown: `预览失败（${visibleCode}）\n\n${plain(message)}`, exitCode: 1};
   }
-  const rows = result?.ok === true ? previewRows(result.data) : undefined;
+  const plan = result?.ok === true ? result.data : (result?.ok === undefined ? result : undefined);
+  const rows = previewRows(plan);
   return rows ? {markdown: rows.join('\n'), exitCode: 0} : {
     markdown: '预览失败（invalid_preview）\n\n输入须为 WheelMaker 返回的发布预览 JSON。', exitCode: 1,
   };

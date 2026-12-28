@@ -1,0 +1,7 @@
+interface:
+  display_name: "Implement Multi-Sessions"
+  short_description: "将已收敛需求拆成 Task DAG，按 worktree 或范围锁调度多子会话并发实施与合流"
+  default_prompt: "使用 $implement-multi-sessions 将当前已确认范围或 spec 拆成 Task DAG，并通过子会话并发实施与验收合流。"
+
+policy:
+  allow_implicit_invocation: true

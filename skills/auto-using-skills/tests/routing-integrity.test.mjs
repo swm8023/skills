@@ -10,6 +10,7 @@ const skillsDir = path.resolve(skillRoot, '..');
 const ROUTED_SKILLS = [
   'handoff',
   'implement',
+  'implement-multi-sessions',
   'debug',
   'wiki',
   'pubwiki-search',
@@ -109,7 +110,7 @@ function validateManualRoutes(active, catalog) {
 
 function validatePriority(active) {
   assert.deepEqual(routes(active).map(({ target }) => target), [
-    '用户点名的 skill', '—', '`handoff`', '`implement`', '`debug`',
+    '用户点名的 skill', '—', '`handoff`', '`implement`、`implement-multi-sessions`', '`debug`',
     '`wiki`、`pubwiki-search`、`pubwiki-markdown`', '`scope`', '`git-workflow`',
     '`implement`', '匹配且可自动调用的 skill',
   ], 'restore routing priority: approved implementation before new bugs, then unresolved scope');
@@ -164,8 +165,8 @@ test('route checks reject missing, unknown, disguised, and reordered targets', (
   assert.throws(() => validateTargets(active.replace('用户点名的 skill', '`debug`'), catalog), /explicit invocation/u);
   assert.throws(() => validateTargets(active.replace('| — |', '| `debug` |'), catalog), /manual-only filtering/u);
   assert.throws(() => validateTargets(active.replace('匹配且可自动调用的 skill', '`scope`'), catalog), /manual-only filtering/u);
-  const swapped = active.replace('| `implement` |', '| `swap` |')
-    .replace('| `debug` |', '| `implement` |').replace('| `swap` |', '| `debug` |');
+  const swapped = active.replace('| `implement`、`implement-multi-sessions` |', '| `swap` |')
+    .replace('| `debug` |', '| `implement`、`implement-multi-sessions` |').replace('| `swap` |', '| `debug` |');
   assert.throws(() => validatePriority(swapped), /restore routing priority/u);
   validateTargets(active, catalog);
   validatePriority(active);

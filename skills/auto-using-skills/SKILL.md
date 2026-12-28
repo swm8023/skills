@@ -24,7 +24,7 @@ description: Use at the start of every task to select applicable skills. Routes 
 | 1 | 用户点名时先调用。 | 用户点名的 skill |
 | 2 | 遵守 `disable-model-invocation: true`、`agents/openai.yaml` 中的 `allow_implicit_invocation: false` 及手动触发声明。仅 `$skill-name`、`/skill-name` 或明确要求使用该 skill 算点名，普通的“review”“审查”“audit”不算。未点名就跳过受限 skill，继续后续路由；意图或 description 相似也不能绕过限制。 | — |
 | 3 | 用户提供 WheelMaker session ID，要求继续、总结、交接，或未说明导出目的。 | `handoff` |
-| 4 | spec 已获用户批准、scope 的对话内实施契约已确认，或 debug 的修复契约证据充分且获用户明确批准。bug 传 `source_kind: approved-fix`；优先于通用 bug 路由，即使确认消息再提“bug”“失败”或“修复”。 | `implement` |
+| 4 | spec 已获用户批准、scope 的对话内实施契约已确认，或 debug 的修复契约证据充分且获用户明确批准；默认单会话走 `implement`，用户明确要求拆为 Task DAG 或多子会话并发实施时走 `implement-multi-sessions`。bug 传 `source_kind: approved-fix`；优先于通用 bug 路由，即使确认消息再提“bug”“失败”或“修复”。 | `implement`、`implement-multi-sessions` |
 | 5 | 尚无获批修复契约的新 bug：坏了、报错、测试或 build 失败、flaky、变慢、性能退化、行为不符预期。先调查，不走 scope，也不直接修。 | `debug` |
 | 6 | 项目长期知识的沉淀、查找、整理、迁移及 `docs/wiki` 维护走 wiki；固定 WheelMaker Vault 的检索走 pubwiki-search，写入、发布走 pubwiki-markdown。按用户目标和已有路径选库，不同时启动两套写入流程。 | `wiki`、`pubwiki-search`、`pubwiki-markdown` |
 | 7 | feature、行为设计、交互变更、新建系统、重构、规划或 review 的范围未定。 | `scope` |

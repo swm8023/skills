@@ -1,6 +1,7 @@
 ---
 name: git-check
-description: 检查并汇报仓库、分支与 worktree 状态，评估合入风险，并在用户确认执行清单后安全提交、合入和清理。
+description: 仅在用户明确点名 git-check（如 $git-check、/git-check）时手动调用，不要因普通 Git 检查请求自动触发。检查并汇报仓库、分支与 worktree 状态，评估合入风险，并在用户确认执行清单后安全提交、合入和清理。
+disable-model-invocation: true
 ---
 
 # Git Check

@@ -13,7 +13,6 @@ const ROUTED_SKILLS = [
   'implement-multi-sessions',
   'debug',
   'wiki',
-  'pubwiki-search',
   'pubwiki-markdown',
   'scope',
   'git-workflow',
@@ -23,7 +22,6 @@ const ROUTED_SKILLS = [
 // shipped as sibling directories in this repository.
 const BUILTIN_ROUTED_SKILLS = new Set([
   'handoff',
-  'pubwiki-search',
   'pubwiki-markdown',
 ]);
 
@@ -52,10 +50,38 @@ function frontmatter(md) {
   return (/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(md ?? '')?.[1] ?? '').replace(/\r\n/gu, '\n');
 }
 
-function isManual({ md, yaml }) {
-  return /^disable-model-invocation:[ \t]*true[ \t]*(?:#.*)?$/mu.test(frontmatter(md)) ||
-    /^[ \t]*allow_implicit_invocation:[ \t]*false[ \t]*(?:#.*)?$/mu.test(yaml ?? '') ||
-    /Use only when the user explicitly invokes [\w-]+ by name\.|仅限手动触发|仅限用户点名/u.test(md ?? '');
+function descriptionOf(md) {
+  return /^description:[ \t]*(.+)$/mu.exec(frontmatter(md))?.[1]?.trim() ?? '';
+}
+
+function hasDisableModelInvocation(md) {
+  return /^disable-model-invocation:[ \t]*true[ \t]*(?:#.*)?$/mu.test(frontmatter(md));
+}
+
+function hasDisallowImplicitYaml(yaml) {
+  return /^[ \t]*allow_implicit_invocation:[ \t]*false[ \t]*(?:#.*)?$/mu.test(yaml ?? '');
+}
+
+function hasPureManualDescription(md) {
+  const desc = descriptionOf(md);
+  if (/工作流明确委托/u.test(desc)) return false;
+  return /Use only when the user explicitly invokes [\w-]+ by name\.|仅(?:在)?用户(?:明确|主动)?点名|仅限手动触发|仅限用户点名/u.test(desc);
+}
+
+function hasRestrictedDescription(md) {
+  const desc = descriptionOf(md);
+  return hasPureManualDescription(md) ||
+    (/仅(?:在)?用户(?:明确|主动)?点名.*工作流明确委托/u.test(desc) && /不要.*自动触发|禁止.*自动触发/u.test(desc));
+}
+
+function isPureManual({ md }) {
+  return hasDisableModelInvocation(md) ||
+    hasPureManualDescription(md) ||
+    /Use only when the user explicitly invokes [\w-]+ by name\.|仅限手动触发|仅限用户点名|用于用户主动点名/u.test(md ?? '');
+}
+
+function isManual(metadata) {
+  return isPureManual(metadata) || hasDisallowImplicitYaml(metadata.yaml);
 }
 
 function routes(active) {
@@ -108,17 +134,38 @@ function validateManualRoutes(active, catalog) {
   }
 }
 
+function validateInvocationContracts(catalog) {
+  const pureManual = [];
+  for (const [name, metadata] of catalog) {
+    if (isPureManual(metadata)) {
+      pureManual.push(name);
+      assert.ok(hasDisableModelInvocation(metadata.md),
+        `pure manual-only skill "${name}" must declare disable-model-invocation: true in SKILL.md frontmatter`);
+      assert.ok(hasDisallowImplicitYaml(metadata.yaml),
+        `pure manual-only skill "${name}" must declare allow_implicit_invocation: false in agents/openai.yaml`);
+      assert.ok(hasPureManualDescription(metadata.md),
+        `pure manual-only skill "${name}" must state explicit manual-only invocation in SKILL.md description`);
+    } else if (hasDisallowImplicitYaml(metadata.yaml)) {
+      assert.ok(!hasDisableModelInvocation(metadata.md),
+        `workflow-delegatable skill "${name}" must not set disable-model-invocation: true`);
+      assert.ok(hasRestrictedDescription(metadata.md),
+        `implicit-restricted skill "${name}" must prohibit ordinary auto-triggering in SKILL.md description`);
+    }
+  }
+  assert.ok(pureManual.length > 0, 'expected pure manual-only skills in repository');
+}
+
 function validatePriority(active) {
   assert.deepEqual(routes(active).map(({ target }) => target), [
     '用户点名的 skill', '—', '`handoff`', '`implement`、`implement-multi-sessions`', '`debug`',
-    '`wiki`、`pubwiki-search`、`pubwiki-markdown`', '`scope`', '`git-workflow`',
+    '`wiki`、`pubwiki-markdown`', '`scope`', '`git-workflow`',
     '`implement`', '匹配且可自动调用的 skill',
   ], 'restore routing priority: approved implementation before new bugs, then unresolved scope');
 }
 
 function validateGuardrails(active) {
   assert.equal(frontmatter(active), 'name: auto-using-skills\n' +
-    'description: Use at the start of every task to select applicable skills. Routes bugs to debug and unclear changes to scope; never auto-selects manual-only review-spec or review-code.',
+    'description: Use at the start of every task to select applicable skills. Routes bugs to debug and unclear changes to scope; never auto-selects manual-only review-spec, review-code, or git-check.',
   'preserve public skill metadata');
   assert.match(active, /^# auto-using-skills$/mu, 'restore the public title');
   assert.match(active, /<SUBAGENT-STOP>\s*[^<]*subagent[^<]*跳过[^<]*<\/SUBAGENT-STOP>/u,
@@ -139,6 +186,10 @@ test('every local skill referenced as a route target in auto-using-skills exists
 
 test('manual-only skills in repo are never listed as automatic route targets', () => {
   validateManualRoutes(active, catalog);
+});
+
+test('restricted skills enforce cross-harness invocation declarations', () => {
+  validateInvocationContracts(catalog);
 });
 
 test('auto-using-skills preserves subagent stop and manual-only invocation guardrails', () => {
@@ -207,6 +258,30 @@ test('each manual-only declaration independently blocks automatic routing', () =
     { md: '# fixture\n`disable-model-invocation: true`', yaml: 'policy:\n  allow_implicit_invocation: true\n' },
     { md: '# fixture', yaml: '# allow_implicit_invocation: false\n' },
   ]) assert.equal(isManual(metadata), false);
+});
+
+test('cross-harness contract checks reject partial manual-only or vague delegated declarations', () => {
+  const fullManual = {
+    md: '---\nname: fixture\ndescription: Manually run fixture. Use only when the user explicitly invokes fixture by name.\ndisable-model-invocation: true\n---\n',
+    yaml: 'policy:\n  allow_implicit_invocation: false\n',
+  };
+  validateInvocationContracts(new Map(catalog).set('fixture', fullManual));
+  assert.throws(() => validateInvocationContracts(new Map(catalog).set('fixture', {
+    md: fullManual.md.replace('disable-model-invocation: true\n', ''),
+    yaml: fullManual.yaml,
+  })), /disable-model-invocation: true/u);
+  assert.throws(() => validateInvocationContracts(new Map(catalog).set('fixture', {
+    md: fullManual.md,
+    yaml: null,
+  })), /allow_implicit_invocation: false/u);
+  assert.throws(() => validateInvocationContracts(new Map(catalog).set('fixture', {
+    md: '---\nname: fixture\ndescription: Run fixture whenever helpful.\ndisable-model-invocation: true\n---\n',
+    yaml: fullManual.yaml,
+  })), /SKILL\.md description/u);
+  assert.throws(() => validateInvocationContracts(new Map(catalog).set('fixture', {
+    md: '---\nname: fixture\ndescription: 用户点名或工作流明确委托时使用。\n---\n',
+    yaml: fullManual.yaml,
+  })), /prohibit ordinary auto-triggering/u);
 });
 
 test('guardrail checks reject metadata, title, stop block, and invocation marker loss', () => {

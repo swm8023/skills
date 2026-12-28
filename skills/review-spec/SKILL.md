@@ -1,6 +1,7 @@
 ---
 name: review-spec
 description: Manually review an existing spec against conversation and repository evidence. Use only when the user explicitly invokes review-spec by name.
+disable-model-invocation: true
 ---
 
 # Review Spec

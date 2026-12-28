@@ -1,6 +1,7 @@
 ---
 name: review-code
 description: Manually perform a read-only static review of completed code against its implementation spec. Use only when the user explicitly invokes review-code by name.
+disable-model-invocation: true
 ---
 
 # Review Code

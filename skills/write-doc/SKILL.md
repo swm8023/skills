@@ -1,6 +1,6 @@
 ---
 name: write-doc
-description: 用户点名或工作流明确委托中文正文写作时使用。参考 Diátaxis、Google developer style、STE 和 Global English 的中文适用原则，完成起草、子代理优化和独立复核，按需使用 Mermaid 图示。
+description: 仅在用户明确点名（$write-doc、/write-doc）或工作流明确委托中文正文写作时使用，不要因普通写作请求自动触发。参考 Diátaxis、Google developer style、STE 和 Global English 的中文适用原则，完成起草、子代理优化和独立复核，按需使用 Mermaid 图示。
 ---
 
 # write-doc

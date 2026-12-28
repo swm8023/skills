@@ -1,6 +1,6 @@
 ---
 name: auto-using-skills
-description: Use at the start of every task to select applicable skills. Routes bugs to debug and unclear changes to scope; never auto-selects manual-only review-spec or review-code.
+description: Use at the start of every task to select applicable skills. Routes bugs to debug and unclear changes to scope; never auto-selects manual-only review-spec, review-code, or git-check.
 ---
 
 <SUBAGENT-STOP>
@@ -26,7 +26,7 @@ description: Use at the start of every task to select applicable skills. Routes 
 | 3 | 用户提供 WheelMaker session ID，要求继续、总结、交接，或未说明导出目的。 | `handoff` |
 | 4 | spec 已获用户批准、scope 的对话内实施契约已确认，或 debug 的修复契约证据充分且获用户明确批准；默认单会话走 `implement`，用户明确要求拆为 Task DAG 或多子会话并发实施时走 `implement-multi-sessions`。bug 传 `source_kind: approved-fix`；优先于通用 bug 路由，即使确认消息再提“bug”“失败”或“修复”。 | `implement`、`implement-multi-sessions` |
 | 5 | 尚无获批修复契约的新 bug：坏了、报错、测试或 build 失败、flaky、变慢、性能退化、行为不符预期。先调查，不走 scope，也不直接修。 | `debug` |
-| 6 | 项目长期知识的沉淀、查找、整理、迁移及 `docs/wiki` 维护走 wiki；固定 WheelMaker Vault 的检索走 pubwiki-search，写入、发布走 pubwiki-markdown。按用户目标和已有路径选库，不同时启动两套写入流程。 | `wiki`、`pubwiki-search`、`pubwiki-markdown` |
+| 6 | 项目长期知识的沉淀、查找、整理、迁移及 `docs/wiki` 维护走 wiki；固定 WheelMaker Vault 的写入、发布走 pubwiki-markdown。按用户目标和已有路径选库，不同时启动两套写入流程。 | `wiki`、`pubwiki-markdown` |
 | 7 | feature、行为设计、交互变更、新建系统、重构、规划或 review 的范围未定。 | `scope` |
 | 8 | 只读调查、对话内澄清、不落盘计划不调用。首次持久化写入前须有 `prepare`；已验证的独立单元按需 `checkpoint`；任务结束或外部 handoff 前须 `finalize`。同任务跨 skill 继承 `git_state: prepared`，仅 `git_state: unprepared` 才 prepare。调用须注明阶段。偏好要求自动提交或推送时，完成动作或报告明确 blocker。 | `git-workflow` |
 | 9 | 生产代码的新行为、重构、行为变更均须先满足第 4 项，将已确认契约交给 implement，由它建立 Git 所有权并执行内置测试先行契约；本项不是独立入口。bug 须由 debug 形成并获批 `approved-fix` 后交接，不在 debug 内或仅凭“确认”消息直接改生产代码。 | `implement` |

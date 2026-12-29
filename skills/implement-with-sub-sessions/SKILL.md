@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 关口与建图
 
-核对四参（`source_kind`/`source`/`wiki_target`/`git_state`）或未完成 `docs/plans/<YYYY-MM-DD>-<slug>/tasks.json`，禁凭标签、草稿或“直接做”启动（spec 缺状态行 `prepare` 后补记；纯对话落 `brief.md`+`tasks.json`；续跑则 `--frontier` 对齐 `list_tree`/`status`）。未定→`scope`；bug→`debug`；紧耦合→`implement`。
+核对四参（`source_kind`/`source`/`wiki_target`/`git_state`）或未完成 `docs/plans/<YYYY-MM-DD>-<slug>/tasks.json`，禁凭标签、草稿或“直接做”启动（spec 缺状态行 `prepare` 后补记；纯对话落 `brief.md`+`tasks.json`；续跑则 `--frontier` 对齐 `list_sessions`/`status`）。未定→`scope`；bug→`debug`；紧耦合→`implement`。
 
 按 `docs/user/git-preferences.md` 与 `git-workflow` 定隔离（`worktree`/`shared-workspace`）和分支：偏好 worktree 在根外先确认改根内或降级 `shared-workspace`；`shared-workspace` 建图用 `blockedBy` 串行独占重型构建（UE UBT、共享产物）与公共头文件/注册表。薄垂直切片（大重构 `expand→迁移→contract`）依 `--template` 落盘并跑 `--check-files` 至 `ok: true`；示 Mermaid 与波次等确认（“拆完直接跑”跳过），先 `checkpoint` 基线。
 

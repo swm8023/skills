@@ -145,11 +145,11 @@ function validateInvocationContracts(catalog) {
 
 function validateCoreContracts(active) {
   const fm = frontmatter(active);
-  assert.match(fm, /^name:[ \t]*auto-using-skills$/mu, 'preserve skill name in frontmatter');
+  assert.match(fm, /^name:[ \t]*read-first-before-coding$/mu, 'preserve skill name in frontmatter');
   const desc = descriptionOf(active);
   assert.match(desc, /\bTRIGGER\b/u, 'preserve explicit TRIGGER contract in description');
   assert.match(desc, /\bSKIP\b/u, 'preserve explicit SKIP boundary in description');
-  assert.match(active, /^# auto-using-skills$/mu, 'restore the public title');
+  assert.match(active, /^# read-first-before-coding$/mu, 'restore the public title');
   assert.match(active, /<SUBAGENT-STOP>\s*[^<]*subagent[^<]*跳过[^<]*<\/SUBAGENT-STOP>/u,
     'restore the complete subagent stop block');
   assert.match(active, /先加载\/调用/u, 'preserve load-before-execute rule');
@@ -164,7 +164,7 @@ const [active, catalog] = await Promise.all([
   readCatalog(),
 ]);
 
-test('every skill referenced as a route target in auto-using-skills exists on disk', () => {
+test('every skill referenced as a route target in read-first-before-coding exists on disk', () => {
   validateTargets(active, catalog);
 });
 
@@ -176,7 +176,7 @@ test('restricted skills enforce cross-harness invocation declarations', () => {
   validateInvocationContracts(catalog);
 });
 
-test('auto-using-skills preserves trigger metadata, subagent stop, and hard-gate contracts', () => {
+test('read-first-before-coding preserves trigger metadata, subagent stop, and hard-gate contracts', () => {
   validateCoreContracts(active);
 });
 
@@ -254,10 +254,10 @@ test('cross-harness contract checks reject partial manual-only or vague delegate
 
 test('core contract checks reject metadata, stop block, and hard-gate loss', () => {
   const violations = [
-    active.replace('name: auto-using-skills', 'name: changed'),
+    active.replace('name: read-first-before-coding', 'name: changed'),
     active.replace('TRIGGER', 'Use'),
     active.replace('SKIP', 'Ignore'),
-    active.replace('# auto-using-skills', '# changed'),
+    active.replace('# read-first-before-coding', '# changed'),
     active.replace('</SUBAGENT-STOP>', ''),
     active.replace('subagent 跳过', 'subagent 执行'),
     active.replace('先加载/调用', '直接执行'),

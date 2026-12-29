@@ -11,7 +11,7 @@ description: Implement approved product, code, or bug-fix work end to end after 
 
 只接受四个参数，不传单独的 approval 参数：
 - `source_kind`：`approved-spec` | `confirmed-conversation` | `approved-fix` | `approved-task`
-- `source`：spec 路径、当前对话已确认实施契约、debug 已证实并获批修复契约，或 `implement-with-sub-sessions` 派发的单票任务包（`T<NN>-<slug>.md`、Spec/`brief.md` 指针、`isolation` 边界与受限 Git 授权）
+- `source`：spec 路径、当前对话已确认实施契约、debug 已证实并获批修复契约，或 `implement-with-sub-sessions` 派发的单票任务包（`T*.md`、Spec/`brief.md`、`isolation` 边界与受限 Git 授权）
 - `wiki_target`：AI 自行确定的 wiki 目标或 `none`（无需用户单独确认）
 - `git_state`：`prepared` | `unprepared`
 
@@ -19,16 +19,16 @@ description: Implement approved product, code, or bug-fix work end to end after 
 - **`approved-spec`**：先读取并核对具体 spec 内容及既有批准或当前明确执行该 spec 的指令。用户明确要求执行或当前对话已有批准即视为授权，不因状态行缺失/待批准而重问（在 `prepare` 后补记 `> 状态：已批准 <日期>`）；当前用户的明确限制（如仅审阅）优先于旧状态行，禁止无授权自行批准。缺少 spec、存在实质未决需求或无授权 → 返回 `scope`。
 - **`confirmed-conversation`**：核对当前对话中已完整呈现的实施契约及用户明确确认（会话中断后无法恢复，不得凭残缺记忆执行）。缺失、未确认或有实质未决项 → 返回 `scope` 继续。
 - **`approved-fix`**：核对 debug 已证实的根因、证据、repro、fix scope、验收、验证、风险、诊断产物及**诊断结论后的**用户明确批准（最初修复请求不是方案批准；会话中断后无法恢复）。缺失或越界 → 返回 `debug`。
-- **`approved-task`**：由 `implement-with-sub-sessions` 父会话派发，须含 `T<NN>-<slug>.md`、Spec/`brief.md`、`isolation` 边界（`worktree` 根/分支/基线或 `ownedFiles`）、`wiki_target: none` 与受限 `git_state: prepared`；缺件或边界不明时停止回报父会话，不退回 `scope`。
+- **`approved-task`**：`implement-with-sub-sessions` 派发，含 `T*.md`、Spec/`brief.md`、`isolation`（`worktree` 根/分支/基线或 `ownedFiles`）、`wiki_target: none` 与受限 `git_state: prepared`；缺件或边界不明时停并报父会话，不退 `scope`。
 
 ## 阶段 1：加载、审查与接管 Git
 
 1. 以 `source` 为唯一事实来源，不生成中间契约副本，不重复请求已有批准：
    - `approved-spec` / `confirmed-conversation`：决策基线为硬约束，功能/技术设计为可按代码事实细化的基线，预估改动面仅作探索起点，验收与验证证据为完成条件。
    - `approved-fix`：根因与 fix scope 为修复边界，修复方案为实施基线，acceptance、原始 repro、回归测试与相关测试为完成条件。
-   - `approved-task`：先读 Task 文件与 Spec/`brief.md` 指针（并按需调 `board_query(mode: "notes")` 对齐黑板）；严守隔离边界，不修改 `tasks.json` / `dag.md`，不自行扩大范围，不派生子会话。
+   - `approved-task`：读任务包（按需 `board_query(mode:"notes")`）；严守边界，不改 `tasks.json`/`dag.md`，不扩范围，不派生子会话。
 2. 检查范围完整性：多个独立子系统须拆成多个 spec/plan；仅在需改变需求/技术决策、修复边界、验收或引入新实质风险时回到用户，局部实现结构、精确文件与任务顺序自行按仓库事实确定。
-3. 接管 Git：`prepared` 时核对并继承上游 `prepare` 上下文与文件所有权（含 debug 诊断产物），不重复 `prepare`、不重选分支/worktree，不一致则停止汇报（`approved-task` 子会话按父会话下发的受限 `prepared` 包核对当前分支/工作区，不重走 `prepare` 或配置初始化）；`unprepared` 时在首次持久化写入前调用 `git-workflow` `prepare`。
+3. 接管 Git：`prepared` 继承上游 `prepare` 上下文与文件所有权（含 debug 产物），不重复 `prepare` 或重选分支/worktree，不一致即停报（`approved-task` 按父会话受限 `prepared` 包核对分支/工作区，不重走 `prepare` 或配置初始化）；`unprepared` 于首次持久化写入前调 `git-workflow` `prepare`。
 
 ## 阶段 2：形成执行计划
 
@@ -55,7 +55,7 @@ description: Implement approved product, code, or bug-fix work end to end after 
   - 写完后运行 `node <skill>/scripts/validate-plan.mjs <plan>` 消除占位符/格式缺失，并对照 `source` 核查覆盖度、一致性和依赖顺序；通过后调用 `git-workflow` `checkpoint` 仅处理该 plan 及本单元文档。
 - **`confirmed-conversation`**：只用对话 Todo 记录任务、步骤与验证，不创建 `docs/scope/` 或 `docs/plans/`。
 - **`approved-fix`**：只用对话 Todo（不建 spec/plan），从原始 repro 开始、以重跑原始 repro + 回归 + 相关测试结束；只做根因修复，不扩展功能或无关重构，把 debug 诊断产物纳入文件所有权。
-- **`approved-task`**：只用对话 Todo（不建 `docs/plans/`）。`worktree` 限子 worktree/分支内读写测试与本地 commit；`shared-workspace` 零 Git 写操作、严守 `ownedFiles` 且仅跑无独占构建冲突的定向局部检查。
+- **`approved-task`**：仅用对话 Todo。`worktree` 限子 worktree/分支读写测与本地 commit；`shared-workspace` 零 Git 写、严守 `ownedFiles`，仅跑无独占构建冲突的局部检查。
 
 ## 验证执行契约
 
@@ -70,12 +70,12 @@ description: Implement approved product, code, or bug-fix work end to end after 
 ## 阶段 3：执行与停止条件
 
 1. 将 plan/`source` 转为 Todo（同时仅一个 `in_progress`），每项开始前读相关文件确认仍匹配当前代码，按验证契约执行并记录实际命令/观察与结果。
-2. 持久化 plan 每完成一步即更新 checkbox；每单元验证通过后调 `git-workflow` `checkpoint`（只 stage 本任务文件；`approved-task` 在 `worktree` 按授权本地 commit，在 `shared-workspace` 零 Git 写入由父会话精准 `checkpoint`）。
-3. **停止条件**（保留证据并汇报，不猜测）：契约冲突或验收无法同时满足；代码事实推翻关键假设；持续非预期失败；需破坏性 Git 操作、删用户修改、强推或扩大 scope；依赖外部环境/硬件/权限/用户决策且无本地替代；`approved-task` 需改 `ownedFiles` 外文件或跨票契约时立即停止，向父会话提越界/变更申请（`requestedFiles`、原因、进展）。
+2. 持久化 plan 完一步更 checkbox；每单元验过调 `git-workflow` `checkpoint`（仅 stage 本任务文件；`approved-task` 在 `worktree` 按授权本地 commit，`shared-workspace` 零 Git 写由父精准 `checkpoint`）。
+3. **停止条件**（留证汇报，不猜测）：契约冲突或验收互斥；代码推翻假设；持续非预期失败；需破坏性 Git、删用户改、强推或扩 scope；缺外部环境/权限/决策且无本地替代；`approved-task` 需改 `ownedFiles` 外文件或跨票契约即停，向父提越界/变更申请（`requestedFiles`、原因、进展）。
 
 ## 阶段 4：完成
 
 1. 核对覆盖全部 `source` 硬约束与修复边界，执行并记录逐项验收结果与实际验证证据；任一必需验收失败或未执行时不得以 `complete` 结束。
-2. 按 `scope` 的「wiki 落地判断」复核 `wiki_target` 并调用 `wiki` 同步实际结果（无需用户单独确认；无需更新则跳过；`approved-task` 默认跳过 `wiki`，由父会话统一收尾）。
-3. 检查 `git status -sb` 与 diff，区分任务修改与 `prepare` 前已有修改，调用 `git-workflow` `finalize`（`complete` | `blocked` | `verification_failed` | `awaiting_review`）。`approved-task` 除外：`worktree` 仅本地 commit（禁 `push`/`merge`/`cleanup`），`shared-workspace` 不触碰 Git，按固定 Worker 结构（`status`、`commit`/`changedFiles`、关键变更、验证证据、跨票接口事实、未验证项或 `requestedFiles`+原因）回报交回父会话。`finalize` 返回前不得报告持久化修改已完成。
-4. 完成报告（非 `approved-task`）须包含：变更摘要、逐项验收结果与验证证据、剩余风险、branch/worktree、commit hash + subject、push 远端分支、PR/merge/cleanup 状态及未执行 Git 动作原因。
+2. 按 `scope`「wiki 落地判断」复核 `wiki_target` 并调 `wiki` 同步（无需确认；无更跳过；`approved-task` 跳过 `wiki`）。
+3. 查 `git status -sb` 与 diff，区分本任务与 `prepare` 前修改，调 `git-workflow` `finalize`（`complete` | `blocked` | `verification_failed` | `awaiting_review`）；返回前禁宣称完成。`approved-task` 除外：`worktree` 仅本地 commit（禁 `push`/`merge`/`cleanup`），`shared-workspace` 不触碰 Git，按固定 Worker 结构（`status`、`commit`/`changedFiles`、关键变更、验证证据、跨票接口事实、未验证项或 `requestedFiles`+原因）回报交回父会话。
+4. 完成报告（非 `approved-task`）：变更摘要、逐项验收与证据、剩余风险、branch/worktree、commit、push、PR/merge/cleanup 状态及未执行原因。

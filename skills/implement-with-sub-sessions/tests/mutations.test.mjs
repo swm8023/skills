@@ -164,6 +164,29 @@ const mutations = [
       };
     },
   },
+  {
+    name: 'stuck DAG blocked_or_failed classification',
+    from: "if (canFinalize) return { nextStep: 'finalize',",
+    to: "if (ok && frontier.length === 0 && activeTargets.length === 0) return { nextStep: 'finalize',",
+    check: (mod) => {
+      const done = baseDoc();
+      for (const task of done.tasks) {
+        task.status = 'done';
+        task.commit = 'abc1234';
+        delete task.sessionId;
+        delete task.lastMessageId;
+        delete task.branch;
+        delete task.worktree;
+      }
+      const stuck = structuredClone(done);
+      stuck.tasks[2].status = 'failed';
+      delete stuck.tasks[2].commit;
+      return {
+        good: mod.validateDagDocument(done).nextStep === 'finalize',
+        bad: mod.validateDagDocument(stuck).nextStep === 'finalize',
+      };
+    },
+  },
 ];
 
 for (const mutation of mutations) {

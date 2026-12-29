@@ -13,7 +13,7 @@ description: 执行会持久化仓库修改的 Git 工作流。prepare 时读取
 - 用户点名 `git-check` 后由其已授权清单管理的操作，以及 `pubwiki-markdown` 专用 helper 管理的数据仓库操作，不再叠加本 skill 的 `prepare`/`checkpoint`/`finalize`，禁止两套流程同时 stage、提交或收尾同一批变更。
 - 首次持久化写入（spec、plan、wiki、测试、代码等）前必须完成 `prepare`；任务完成、取消、阻塞、验证失败或外部 handoff 前必须按真实结果完成 `finalize`。
 - 同一任务的连续审阅与 Skill 转交只传 `git_state`：`prepared` 继承现有上下文与文件所有权，`unprepared` 在首次写入前 `prepare`；传入 `prepared` 但上下文缺失或不一致时停止并报告。
-- 子会话编排（`implement-with-sub-sessions`）由父会话独占 `prepare`/`finalize`，严格遵循 `docs/user/git-preferences.md`（不硬编码脚本）：偏好禁用 worktree 时走 `shared-workspace`（禁强开 worktree、沿用允许的分支策略，父会话按 `ownedFiles` 精准 `checkpoint`，禁 `git add -A`）；启用 worktree 时按偏好路径与初始化脚本在项目根内建不嵌套子 worktree（需整合分支但偏好不建分支时，仅经确认单次覆写、不回写配置）；向子会话下发单次受限 `git_state: prepared`（`worktree` 仅许本地 commit、不重走 `prepare`/初始化、禁 `push`/`merge`/`cleanup`；`shared-workspace` 禁一切 Git 写操作）。
+- 子会话编排（`implement-with-sub-sessions`）由父独占 `prepare`/`finalize` 并遵循 `docs/user/git-preferences.md`：禁 worktree 走 `shared-workspace`（沿用允许分支，按 `ownedFiles` 精准 `checkpoint`，禁 `git add -A`）；启 worktree 按偏好于项目根内建不嵌套子 worktree（需整合分支时经确认单次覆写、不回写配置）；子会话受限 `prepared`（`worktree` 仅本地 commit、不重跑 `prepare`/初始化、禁 `push`/`merge`/`cleanup`；`shared-workspace` 禁 Git 写）。
 
 ## 通用安全约束
 

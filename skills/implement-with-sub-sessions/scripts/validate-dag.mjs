@@ -155,6 +155,20 @@ function buildAncestorMap(byId, topoOrder) {
   return ancestors;
 }
 
+function classifyNextStep({ ok, canFinalize, frontier, activeTargets }) {
+  if (!ok) {
+    return { nextStep: 'fix_errors', actionHint: 'Fix all reported errors in tasks.json or task files before dispatching or finalizing.' };
+  }
+  if (canFinalize) return { nextStep: 'finalize', actionHint: 'All required tasks done; confirm zero leftover worktrees, run full verification, reconcile wiki, then call git-workflow finalize.' };
+  if (frontier.length > 0) {
+    return { nextStep: 'dispatch_and_wait', actionHint: "Spawn ready frontier tasks, record sessionId/lastMessageId in tasks.json, then call wheelmaker.session wait(mode='any') with all activeTargets; if wait returns status='ready', inspect immediately without ending turn." };
+  }
+  if (activeTargets.length > 0) {
+    return { nextStep: 'wait_active', actionHint: "Call wheelmaker.session wait(mode='any') with activeTargets; if wait returns status='ready', inspect immediately without ending turn, else yield." };
+  }
+  return { nextStep: 'blocked_or_failed', actionHint: 'No runnable frontier or active targets remain while unfinished tasks exist; inspect failed/blocked tasks, replan or escalate, and call git-workflow finalize with blocked/verification_failed if stopping.' };
+}
+
 export function validateDagDocument(doc, options = {}) {
   const errors = [];
   const warnings = [];
@@ -167,6 +181,8 @@ export function validateDagDocument(doc, options = {}) {
     activeTasks: [],
     unfinished: [],
     canFinalize: false,
+    nextStep: 'fix_errors',
+    actionHint: 'Fix all reported errors in tasks.json or task files before dispatching or finalizing.',
     topoOrder: [],
     counts: { pending: 0, running: 0, blocked: 0, done: 0, failed: 0, skipped: 0 },
     mermaid: '',
@@ -285,7 +301,7 @@ export function validateDagDocument(doc, options = {}) {
     }
     if (task.worktree !== undefined) {
       if (!normalizeRelPath(task.worktree) || hasPlaceholder(task.worktree)) {
-        errors.push(`task(${id}): worktree must be a relative path inside the project root without placeholders`);
+        errors.push(`task(${id}): worktree must be a relative path inside the project root (required by wheelmaker.session spawn cwd), e.g. .worktree/task-<slug>-${id}`);
       }
     }
     if (task.status === 'running') {
@@ -414,6 +430,8 @@ export function validateDagDocument(doc, options = {}) {
   }
 
   const ok = errors.length === 0;
+  const canFinalize = ok && unfinished.length === 0 && counts.done > 0;
+  const { nextStep, actionHint } = classifyNextStep({ ok, canFinalize, frontier, activeTargets });
   return {
     ok,
     errors,
@@ -422,7 +440,9 @@ export function validateDagDocument(doc, options = {}) {
     activeTargets,
     activeTasks,
     unfinished,
-    canFinalize: ok && unfinished.length === 0 && counts.done > 0,
+    canFinalize,
+    nextStep,
+    actionHint,
     topoOrder,
     counts,
     mermaid: topoOrder.length === byId.size ? renderMermaidDag(doc) : '',
@@ -435,6 +455,7 @@ export function checkScopeExpansion(doc, taskId, requestedFiles) {
     return {
       ok: false,
       verdict: 'invalid_dag',
+      nextAction: 'Fix DAG validation errors before evaluating scope expansion.',
       errors: base.errors,
       runningConflicts: [],
       plannedConflicts: [],
@@ -460,6 +481,7 @@ export function checkScopeExpansion(doc, taskId, requestedFiles) {
     return {
       ok: false,
       verdict: 'invalid_request',
+      nextAction: 'Supply an existing taskId and valid project-relative paths before re-running --check-expand.',
       errors,
       runningConflicts: [],
       plannedConflicts: [],
@@ -495,6 +517,7 @@ export function checkScopeExpansion(doc, taskId, requestedFiles) {
     return {
       ok: false,
       verdict: 'wait_running_owner',
+      nextAction: 'Keep requester paused; wait until conflicting running owner finishes and Coordinator checkpoints its ownedFiles, then grant and send resume.',
       errors: [],
       runningConflicts,
       plannedConflicts,
@@ -505,6 +528,7 @@ export function checkScopeExpansion(doc, taskId, requestedFiles) {
     return {
       ok: false,
       verdict: 'replan_planned_overlap',
+      nextAction: 'Do not grant yet; add a blockedBy edge, split ownedFiles, or extract a shared prerequisite task (cancel impacted siblings if foundational) before resuming.',
       errors: [],
       runningConflicts,
       plannedConflicts,
@@ -514,6 +538,7 @@ export function checkScopeExpansion(doc, taskId, requestedFiles) {
   return {
     ok: true,
     verdict: 'uncontested',
+    nextAction: 'Add requestedFiles to task.ownedFiles, update tasks.json (board_append if shared contract/ownership affects siblings), and send approval to resume.',
     errors: [],
     runningConflicts,
     plannedConflicts,
@@ -585,6 +610,9 @@ async function checkDiskFiles(inputPath, doc, result) {
   }
   result.ok = result.errors.length === 0;
   result.canFinalize = result.ok && result.unfinished.length === 0 && (result.counts?.done ?? 0) > 0;
+  const next = classifyNextStep(result);
+  result.nextStep = next.nextStep;
+  result.actionHint = next.actionHint;
 }
 
 export async function runDagCli(args, io = {}) {
@@ -656,6 +684,8 @@ export async function runDagCli(args, io = {}) {
       write(JSON.stringify({
         path: inputPath,
         ok: result.ok,
+        nextStep: result.nextStep,
+        actionHint: result.actionHint,
         frontier: result.frontier,
         activeTargets: result.activeTargets,
         activeTasks: result.activeTasks,

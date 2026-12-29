@@ -102,6 +102,8 @@ test('accepts a valid DAG and computes frontier, activeTargets, canFinalize, top
   assert.deepEqual(res.activeTasks, []);
   assert.deepEqual(res.unfinished, ['T02', 'T03', 'T04']);
   assert.equal(res.canFinalize, false);
+  assert.equal(res.nextStep, 'dispatch_and_wait');
+  assert.match(res.actionHint, /activeTargets/u);
   assert.equal(res.topoOrder[0], 'T01');
   assert.equal(res.topoOrder.at(-1), 'T04');
   assert.match(res.mermaid, /^flowchart TD/u);
@@ -126,6 +128,41 @@ test('computes wait-ready activeTargets and terminal canFinalize state', () => {
   assert.deepEqual(Object.keys(runningRes.activeTargets[0]), ['sessionId', 'messageId']);
   assert.deepEqual(runningRes.activeTasks, [{ id: 'T02', sessionId: 'sess-backend-2', messageId: 3 }]);
   assert.equal(runningRes.canFinalize, false);
+  assert.equal(runningRes.nextStep, 'dispatch_and_wait');
+
+  // When no frontier remains but active tasks are running -> wait_active.
+  const waitOnlyDoc = makeValidDag();
+  waitOnlyDoc.tasks[1] = {
+    ...waitOnlyDoc.tasks[1],
+    status: 'running',
+    sessionId: 'sess-backend-2',
+    lastMessageId: 3,
+    branch: 'task/demo-feature-T02',
+    worktree: '.worktree/task-demo-feature-T02',
+  };
+  waitOnlyDoc.tasks[2] = {
+    ...waitOnlyDoc.tasks[2],
+    status: 'running',
+    sessionId: 'sess-ui-3',
+    lastMessageId: 2,
+    branch: 'task/demo-feature-T03',
+    worktree: '.worktree/task-demo-feature-T03',
+  };
+  const waitOnlyRes = validateDagDocument(waitOnlyDoc);
+  assert.equal(waitOnlyRes.ok, true, waitOnlyRes.errors.join('\n'));
+  assert.deepEqual(waitOnlyRes.frontier, []);
+  assert.equal(waitOnlyRes.nextStep, 'wait_active');
+  assert.match(waitOnlyRes.actionHint, /status='ready'/u);
+
+  // When no frontier and no active targets remain but unfinished tasks exist -> blocked_or_failed.
+  const stuckDoc = makeValidDag();
+  stuckDoc.tasks[1].status = 'failed';
+  stuckDoc.tasks[2].status = 'blocked';
+  const stuckRes = validateDagDocument(stuckDoc);
+  assert.equal(stuckRes.ok, true, stuckRes.errors.join('\n'));
+  assert.equal(stuckRes.canFinalize, false);
+  assert.equal(stuckRes.nextStep, 'blocked_or_failed');
+  assert.match(stuckRes.actionHint, /blocked\/verification_failed/u);
 
   const doneDoc = makeValidDag();
   for (const task of doneDoc.tasks) {
@@ -136,10 +173,14 @@ test('computes wait-ready activeTargets and terminal canFinalize state', () => {
   assert.equal(doneRes.ok, true, doneRes.errors.join('\n'));
   assert.deepEqual(doneRes.unfinished, []);
   assert.equal(doneRes.canFinalize, true);
+  assert.equal(doneRes.nextStep, 'finalize');
+  assert.match(doneRes.actionHint, /finalize/u);
 
   const allSkipped = makeValidDag();
   for (const task of allSkipped.tasks) task.status = 'skipped';
-  assert.equal(validateDagDocument(allSkipped).canFinalize, false);
+  const allSkippedRes = validateDagDocument(allSkipped);
+  assert.equal(allSkippedRes.canFinalize, false);
+  assert.equal(allSkippedRes.nextStep, 'blocked_or_failed');
 });
 
 test('rejects cycles, unknown blockers, self-dependency, and missing root tasks', () => {
@@ -284,6 +325,7 @@ test('evaluates shared-workspace scope expansion across uncontested, running con
   const okExpand = checkScopeExpansion(shared, 'T02', ['server/util/helper.go', 'server/protocol/types.go']);
   assert.equal(okExpand.ok, true, okExpand.errors.join('\n'));
   assert.equal(okExpand.verdict, 'uncontested');
+  assert.match(okExpand.nextAction, /ownedFiles/u);
   assert.deepEqual(okExpand.runningConflicts, []);
   assert.deepEqual(okExpand.plannedConflicts, []);
 
@@ -291,6 +333,7 @@ test('evaluates shared-workspace scope expansion across uncontested, running con
   const plannedHit = checkScopeExpansion(shared, 'T02', ['app/web/src/view.tsx']);
   assert.equal(plannedHit.ok, false);
   assert.equal(plannedHit.verdict, 'replan_planned_overlap');
+  assert.match(plannedHit.nextAction, /blockedBy/u);
   assert.equal(plannedHit.plannedConflicts.length, 1);
   assert.equal(plannedHit.plannedConflicts[0].taskId, 'T03');
 
@@ -304,6 +347,7 @@ test('evaluates shared-workspace scope expansion across uncontested, running con
   const runningHit = checkScopeExpansion(shared, 'T02', ['app/web/src/view.tsx']);
   assert.equal(runningHit.ok, false);
   assert.equal(runningHit.verdict, 'wait_running_owner');
+  assert.match(runningHit.nextAction, /paused/u);
   assert.equal(runningHit.runningConflicts.length, 1);
   assert.equal(runningHit.runningConflicts[0].taskId, 'T03');
 
@@ -358,13 +402,19 @@ test('CLI supports validate, deep --check-files, --frontier, --mermaid, --check-
   assert.deepEqual(frontierResp.frontier, ['T03']);
   assert.deepEqual(frontierResp.activeTargets, [{ sessionId: 'sess-2', messageId: 2 }]);
   assert.equal(frontierResp.canFinalize, false);
+  assert.equal(frontierResp.nextStep, 'dispatch_and_wait');
+  assert.ok(frontierResp.actionHint.length > 0);
   assert.equal(frontierResp.counts.done, 1);
 
   assert.equal(await runDagCli([tasksPath, '--check-expand', 'T02', 'server/util/a.go'], io), 0);
-  assert.equal(JSON.parse(out.at(-1)).verdict, 'uncontested');
+  const okExpandCli = JSON.parse(out.at(-1));
+  assert.equal(okExpandCli.verdict, 'uncontested');
+  assert.match(okExpandCli.nextAction, /ownedFiles/u);
 
   assert.equal(await runDagCli([tasksPath, '--check-expand', 'T02', 'app/web/src/view.tsx'], io), 1);
-  assert.equal(JSON.parse(out.at(-1)).verdict, 'replan_planned_overlap');
+  const blockedExpandCli = JSON.parse(out.at(-1));
+  assert.equal(blockedExpandCli.verdict, 'replan_planned_overlap');
+  assert.match(blockedExpandCli.nextAction, /blockedBy/u);
 
   assert.equal(await runDagCli([tasksPath, '--mermaid'], io), 0);
   assert.match(out.at(-1), /^flowchart TD/u);

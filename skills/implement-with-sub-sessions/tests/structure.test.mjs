@@ -36,6 +36,8 @@ test('implement-with-sub-sessions enforces pure manual-only cross-harness metada
   assert.match(yaml, /\$implement-with-sub-sessions/u);
   assert.match(yaml, /^[ \t]*allow_implicit_invocation:[ \t]*false[ \t]*$/mu);
 
+  assert.ok(Buffer.byteLength(skill, 'utf8') <= 5000, `SKILL.md must stay <= 5000 bytes under /no-prose (got ${Buffer.byteLength(skill, 'utf8')})`);
+
   for (const token of [
     'scripts/validate-dag.mjs',
     '--check-expand',
@@ -59,7 +61,7 @@ test('implement-with-sub-sessions enforces pure manual-only cross-harness metada
 
 test('terminal stage preserves verification, wiki sync, and git-workflow finalize boundary', async () => {
   const text = await readFile(path.join(skillRoot, 'SKILL.md'), 'utf8');
-  const section = text.slice(text.indexOf('## 阶段 4'));
+  const section = text.slice(text.indexOf('## 收尾'));
   for (const token of ['finalize', 'blocked', 'complete', 'verification_failed', 'wiki']) {
     assert.match(section, new RegExp(`\\b${token}\\b`, 'u'), `missing terminal token ${token}`);
   }

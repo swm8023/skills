@@ -60,10 +60,10 @@ B. 不落 spec —— 在当前对话中生成实施契约；确认后执行，�
   2. 按下方骨架写入 `docs/scope/<YYYY-MM-DD>-<slug>.md`（用户指定既有路径则沿用）。
   3. 运行 `node <skill>/scripts/validate-spec.mjs <spec>` 校验结构与占位符，并完成语义自审后交用户审阅；审阅修改期间沿用同一 Git 上下文，不重复 `prepare`、不提前 `checkpoint` 或 `finalize`，改动影响 wiki 时自行同步目标。
   4. 批准后回写 `> 状态：已批准 <YYYY-MM-DD>`，运行 `node <skill>/scripts/validate-spec.mjs <spec> --approved`，调 `git-workflow` `checkpoint` 仅处理当前 spec。
-  5. 调 `implement`（`source_kind: approved-spec`、`source: <spec 路径>`、`wiki_target: <目标 | none>`、`git_state: prepared`），不二次确认 plan（仅当用户显式点名 `implement-with-sub-sessions` 时按相同四参转交）。若用户仅保留 spec 暂不实施或取消，调 `git-workflow` `finalize`（`awaiting_review` / `blocked`）。
+  5. 调 `implement`（`source_kind: approved-spec`、`source: <spec 路径>`、`wiki_target: <目标 | none>`、`git_state: prepared`），不二次确认 plan（点名 `implement-with-sub-sessions` 时同四参转交）。若用户仅保留 spec 暂不实施或取消，调 `git-workflow` `finalize`（`awaiting_review` / `blocked`）。
 - **B. 不落 spec**：
   1. 不写文件；按下方骨架输出对话精简版（目标、决策基线、设计视图、预估改动面、验收），语义自审后请用户确认。
-  2. 确认后调 `implement`（`source_kind: confirmed-conversation`、`source: <完整对话契约>`、`wiki_target: <目标 | none>`、`git_state: unprepared`），不生成 `docs/scope/` 或 `docs/plans/`（仅当用户显式点名 `implement-with-sub-sessions` 时按相同四参转交，由其落盘任务基线）。
+  2. 确认后调 `implement`（`source_kind: confirmed-conversation`、`source: <完整对话契约>`、`wiki_target: <目标 | none>`、`git_state: unprepared`），不生成 `docs/scope/` 或 `docs/plans/`（点名 `implement-with-sub-sessions` 时同四参转交并由其落盘基线）。
 
 ## wiki 落地判断
 

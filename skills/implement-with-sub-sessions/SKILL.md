@@ -10,16 +10,16 @@ disable-model-invocation: true
 
 ## 关口与建图
 
-核对四参（`source_kind`/`source`/`wiki_target`/`git_state`）或未完成 `docs/plans/<YYYY-MM-DD>-<slug>/tasks.json`，禁凭标签、草稿或“直接做”启动（spec 缺状态行 `prepare` 后补记；纯对话落 `brief.md`+`tasks.json`；续跑则 `--frontier` 对齐 `list_sessions`/`status`）。未定→`scope`；bug→`debug`；紧耦合→`implement`。
+核对四参（`source_kind`/`source`/`wiki_target`/`git_state`）或未完成 `docs/plans/<YYYY-MM-DD>-<slug>/tasks.json`，禁凭标签、草稿或“直接做”启动（spec 缺状态 `prepare` 后补记；对话落 `brief.md`+`tasks.json`；续跑 `--frontier` 对齐 `list_sessions`/`status`）。未定→`scope`；bug→`debug`；紧耦合→`implement`。
 
-按 `docs/user/git-preferences.md` 与 `git-workflow` 定隔离（`worktree`/`shared-workspace`）和分支：偏好 worktree 在根外先确认改根内或降级 `shared-workspace`；`shared-workspace` 建图用 `blockedBy` 串行独占重型构建（UE UBT、共享产物）与公共头文件/注册表。薄垂直切片（大重构 `expand→迁移→contract`）依 `--template` 落盘并跑 `--check-files` 至 `ok: true`；示 Mermaid 与波次等确认（“拆完直接跑”跳过），先 `checkpoint` 基线。
+按 `docs/user/git-preferences.md` 与 `git-workflow` 定隔离（`worktree`/`shared-workspace`）和分支：偏好 worktree 在根外先确认改根内或降级 `shared-workspace`；`shared-workspace` 建图用 `blockedBy` 串行独占重型构建（UE UBT、共享产物）与公共头文件/注册表。薄垂直切片（大重构 `expand→迁移→contract`）依 `--template` 落盘并跑 `--check-files` 至 `ok: true`；示 Mermaid 与波次等确认（“拆完直接跑”跳过），先 `checkpoint`。
 
 ## 派发、黑板与合流
 
-跑 `--frontier` 按 `nextStep`/`actionHint` 推进：一票一新子会话（`title` 带票号，透传可选 `agentType`/`model`/`effort`），多票就绪按批并发 `spawn`（`worktree` 按偏好初始化传 `cwd`）后统挂一次 `wait`；仅返工/语义冲突/越界放行向原 `sessionId` `send`。Prompt 仅传指针（Agy/Codex 通用，交 `implement` `approved-task` 并先 `board_query_note()`）。
+跑 `--frontier` 按 `nextStep`/`actionHint` 推进：独立票或隔离目录按批并发 `spawn`（必填 `summary` 写清边界，`title` 带票号，未切换则省 `agentType`/`model`/`effort`，`worktree` 初始化传 `cwd`）后统挂一次 `wait`；返工/冲突/越界或同上下文续作向原 `sessionId` `send`。Prompt 仅传指针（Agy/Codex 通用，交 `implement` `approved-task` 先 `board_query_note()`）。
 
 - **黑板（`board_append`/`board_query_note`）**：仅播合流基线 commit、跨票接口事实与共享约束，不重复 `tasks.json`。
-- **唤醒与合流**：按 `Final target states` 用 `read_batch`（单目标可用 `read`）核对证据。`worktree` 返工不删目录原地 `send`，通过则 rebase 整合 HEAD 后 `--ff-only`（语义冲突 `send` 回原 worktree）并清子 worktree/分支；`shared-workspace` 越界跑 `--check-expand <id> <files...>` 按 `nextAction` 处置，失败/取消仅按单票 `ownedFiles` 审慎清理。公共基础失败或变更致在途票过时即 `cancel`；更新 `tasks.json`/`dag.md` 后立即独立 `checkpoint`，再重算 `--frontier` 循环。
+- **唤醒与合流**：按 `Final target states` 用 `read_batch` 核完整回报（单条精查用 `read`）；阶段/结论/阻塞突变调 `update_summary`。`worktree` 返工不删目录原地 `send`，通过则 rebase 整合 HEAD 后 `--ff-only`（语义冲突 `send` 回原 worktree）并清子 worktree/分支；`shared-workspace` 越界跑 `--check-expand <id> <files...>` 按 `nextAction` 处置，失败/取消仅按单票 `ownedFiles` 清理。基础失败/变更致在途票过时即 `cancel`；更 `tasks.json`/`dag.md` 即独立 `checkpoint`，重算 `--frontier` 循环。
 
 ## 收尾
 

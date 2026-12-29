@@ -161,12 +161,12 @@ function classifyNextStep({ ok, canFinalize, frontier, activeTargets }) {
   }
   if (canFinalize) return { nextStep: 'finalize', actionHint: 'All required tasks done; confirm zero leftover worktrees, run full verification, reconcile wiki, then call git-workflow finalize.' };
   if (frontier.length > 0) {
-    return { nextStep: 'dispatch_and_wait', actionHint: "Spawn ready frontier tasks (board_append non-duplicative baseline/interface facts and instruct workers to run board_query_note() first), record sessionId/lastMessageId in tasks.json, checkpoint updated tasks.json/dag.md cleanly before wait, then call wheelmaker.session wait(mode='any') with all activeTargets; if wait returns status='ready', inspect via read_batch (or read for single target) immediately without ending turn." };
+    return { nextStep: 'dispatch_and_wait', actionHint: "Spawn ready frontier tasks with required summary (1-500 chars stating task boundary; omit agentType/model/effort unless switching; reuse existing sessionId via send when continuing closely related context; board_append non-duplicative baseline/interface facts and instruct workers to run board_query_note() first), record sessionId/lastMessageId in tasks.json, checkpoint updated tasks.json/dag.md cleanly before wait, then call wheelmaker.session wait(mode='any') with all activeTargets; if wait returns status='ready', inspect via read_batch (or read(beginMessageId, messageCount=1) for a single target) immediately without ending turn." };
   }
   if (activeTargets.length > 0) {
-    return { nextStep: 'wait_active', actionHint: "Checkpoint updated tasks.json/dag.md cleanly before wait, then call wheelmaker.session wait(mode='any') with activeTargets; if wait returns status='ready', inspect via read_batch (or read for single target) immediately without ending turn, else yield." };
+    return { nextStep: 'wait_active', actionHint: "Checkpoint updated tasks.json/dag.md cleanly before wait, then call wheelmaker.session wait(mode='any') with activeTargets; if wait returns status='ready', inspect via read_batch (or read(beginMessageId, messageCount=1) for a single target) immediately without ending turn, else yield." };
   }
-  return { nextStep: 'blocked_or_failed', actionHint: 'No runnable frontier or active targets remain while unfinished tasks exist; inspect failed/blocked tasks, replan or escalate, and call git-workflow finalize with blocked/verification_failed if stopping.' };
+  return { nextStep: 'blocked_or_failed', actionHint: 'No runnable frontier or active targets remain while unfinished tasks exist; inspect failed/blocked tasks, call update_summary on impacted sessions if stage/blocker changed, replan or escalate, and call git-workflow finalize with blocked/verification_failed if stopping.' };
 }
 
 export function validateDagDocument(doc, options = {}) {

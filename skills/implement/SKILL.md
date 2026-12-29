@@ -77,5 +77,5 @@ description: Implement approved product, code, or bug-fix work end to end after 
 
 1. 核对覆盖全部 `source` 硬约束与修复边界，执行并记录逐项验收结果与实际验证证据；任一必需验收失败或未执行时不得以 `complete` 结束。
 2. 按 `scope`「wiki 落地判断」复核 `wiki_target` 并调 `wiki` 同步（无需确认；无更跳过；`approved-task` 跳过 `wiki`）。
-3. 查 `git status -sb` 与 diff，区分本任务与 `prepare` 前修改，调 `git-workflow` `finalize`（`complete` | `blocked` | `verification_failed` | `awaiting_review`）；返回前禁宣称完成。`approved-task` 除外：`worktree` 仅本地 commit（禁 `push`/`merge`/`cleanup`），`shared-workspace` 不触碰 Git，按固定 Worker 结构（`status`、`commit`/`changedFiles`、关键变更、验证证据、跨票接口事实、未验证项或 `requestedFiles`+原因）回报交回父会话。
+3. 查 `git status -sb` 与 diff，区分本任务与 `prepare` 前修改，调 `git-workflow` `finalize`（`complete` | `blocked` | `verification_failed` | `awaiting_review`）；返回前禁宣称完成。`approved-task` 除外：`worktree` 仅本地 commit（禁 `push`/`merge`/`cleanup`），`shared-workspace` 不触碰 Git，交付重要成果或阻塞前按需 `update_summary`，按固定 Worker 结构（`status`、`commit`/`changedFiles`、关键变更、验证证据、跨票接口事实、未验证项或 `requestedFiles`+原因）回报交回父会话。
 4. 完成报告（非 `approved-task`）：变更摘要、逐项验收与证据、剩余风险、branch/worktree、commit、push、PR/merge/cleanup 状态及未执行原因。

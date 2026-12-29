@@ -17,9 +17,10 @@ function descriptionOf(md) {
 }
 
 test('implement-with-sub-sessions enforces pure manual-only cross-harness metadata and core contracts', async () => {
-  const [skill, yaml] = await Promise.all([
+  const [skill, yaml, validatorSrc] = await Promise.all([
     readFile(path.join(skillRoot, 'SKILL.md'), 'utf8'),
     readFile(path.join(skillRoot, 'agents/openai.yaml'), 'utf8'),
+    readFile(path.join(skillRoot, 'scripts/validate-dag.mjs'), 'utf8'),
   ]);
   const fm = frontmatter(skill);
   const desc = descriptionOf(skill);
@@ -48,6 +49,8 @@ test('implement-with-sub-sessions enforces pure manual-only cross-harness metada
     'sub-session',
     'wheelmaker.session',
     'list_sessions',
+    'summary',
+    'update_summary',
     'board_append',
     'board_query_note',
     'read_batch',
@@ -55,8 +58,15 @@ test('implement-with-sub-sessions enforces pure manual-only cross-harness metada
   ]) {
     assert.ok(skill.includes(token), `SKILL.md must retain contract token ${token}`);
   }
-  for (const removed of ['list_children', 'list_tree', 'board_query(', 'needsRead']) {
+  const removedSessionTokens = [
+    ['list', 'children'].join('_'),
+    ['list', 'tree'].join('_'),
+    ['board', 'query('].join('_'),
+    ['needs', 'Read'].join(''),
+  ];
+  for (const removed of removedSessionTokens) {
     assert.ok(!skill.includes(removed), `SKILL.md must not keep removed Session MCP token ${removed}`);
+    assert.ok(!validatorSrc.includes(removed), `validate-dag.mjs must not keep removed Session MCP token ${removed}`);
   }
 
   await access(path.join(skillRoot, 'scripts/validate-dag.mjs'));
@@ -84,12 +94,23 @@ test('sibling skills align with implement-with-sub-sessions and contain no old-n
   ));
 
   const legacyName = ['implement', 'multi', 'sessions'].join('-');
+  const removedSessionTokens = [
+    ['list', 'children'].join('_'),
+    ['list', 'tree'].join('_'),
+    ['board', 'query('].join('_'),
+    ['needs', 'Read'].join(''),
+  ];
   for (const [rel, text] of Object.entries(contents)) {
     assert.ok(!text.includes(legacyName), `${rel} still references legacy skill name`);
+    for (const removed of removedSessionTokens) {
+      assert.ok(!text.includes(removed), `${rel} still references removed Session MCP token ${removed}`);
+    }
   }
   for (const rel of ['implement/SKILL.md', 'git-workflow/SKILL.md', 'scope/SKILL.md', 'wiki/SKILL.md']) {
     assert.match(contents[rel], /implement-with-sub-sessions/u, `${rel} must reference implement-with-sub-sessions`);
   }
+  assert.match(contents['implement/SKILL.md'], /board_query_note\(\)/u, 'implement/SKILL.md must use board_query_note()');
+  assert.match(contents['implement/SKILL.md'], /\bupdate_summary\b/u, 'implement/SKILL.md must reference update_summary for approved-task delivery');
   // Pure manual-only skill must NOT be routed from read-first-before-coding, and child approved-task must skip it.
   assert.doesNotMatch(contents['read-first-before-coding/SKILL.md'], /implement-with-sub-sessions/u);
   assert.match(contents['read-first-before-coding/SKILL.md'], /<SUBAGENT-STOP>[\s\S]*approved-task[\s\S]*<\/SUBAGENT-STOP>/u);

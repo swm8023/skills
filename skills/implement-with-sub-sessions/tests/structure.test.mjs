@@ -36,7 +36,8 @@ test('implement-with-sub-sessions enforces pure manual-only cross-harness metada
   assert.match(yaml, /\$implement-with-sub-sessions/u);
   assert.match(yaml, /^[ \t]*allow_implicit_invocation:[ \t]*false[ \t]*$/mu);
 
-  assert.ok(Buffer.byteLength(skill, 'utf8') <= 5000, `SKILL.md must stay <= 5000 bytes under /no-prose (got ${Buffer.byteLength(skill, 'utf8')})`);
+  assert.ok(Buffer.byteLength(skill, 'utf8') <= 3200, `SKILL.md must stay <= 3200 bytes under /no-prose Step 4 (got ${Buffer.byteLength(skill, 'utf8')})`);
+  assert.doesNotMatch(skill, /子会话.*禁.*黑板|禁.*子会话.*board_append|只读黑板/u, 'SKILL.md must not restrict sub-sessions from writing blackboard notes');
 
   for (const token of [
     'scripts/validate-dag.mjs',
@@ -48,9 +49,9 @@ test('implement-with-sub-sessions enforces pure manual-only cross-harness metada
     'wheelmaker.session',
     'board_append',
     'board_query',
+    'read_batch',
+    'needsRead',
     'git-preferences.md',
-    'ready',
-    'waiting',
   ]) {
     assert.ok(skill.includes(token), `SKILL.md must retain contract token ${token}`);
   }

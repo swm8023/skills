@@ -104,6 +104,11 @@ test('accepts a valid DAG and computes frontier, activeTargets, canFinalize, top
   assert.equal(res.canFinalize, false);
   assert.equal(res.nextStep, 'dispatch_and_wait');
   assert.match(res.actionHint, /activeTargets/u);
+  assert.match(res.actionHint, /checkpoint/u);
+  assert.match(res.actionHint, /tasks\.json\/dag\.md/u);
+  assert.match(res.actionHint, /board_append/u);
+  assert.match(res.actionHint, /board_query\(mode='notes'\)/u);
+  assert.match(res.actionHint, /read_batch/u);
   assert.equal(res.topoOrder[0], 'T01');
   assert.equal(res.topoOrder.at(-1), 'T04');
   assert.match(res.mermaid, /^flowchart TD/u);
@@ -152,7 +157,10 @@ test('computes wait-ready activeTargets and terminal canFinalize state', () => {
   assert.equal(waitOnlyRes.ok, true, waitOnlyRes.errors.join('\n'));
   assert.deepEqual(waitOnlyRes.frontier, []);
   assert.equal(waitOnlyRes.nextStep, 'wait_active');
+  assert.match(waitOnlyRes.actionHint, /checkpoint/iu);
+  assert.match(waitOnlyRes.actionHint, /tasks\.json\/dag\.md/u);
   assert.match(waitOnlyRes.actionHint, /status='ready'/u);
+  assert.match(waitOnlyRes.actionHint, /read_batch/u);
 
   // When no frontier and no active targets remain but unfinished tasks exist -> blocked_or_failed.
   const stuckDoc = makeValidDag();
@@ -348,6 +356,8 @@ test('evaluates shared-workspace scope expansion across uncontested, running con
   assert.equal(runningHit.ok, false);
   assert.equal(runningHit.verdict, 'wait_running_owner');
   assert.match(runningHit.nextAction, /paused/u);
+  assert.match(runningHit.nextAction, /without mutating ownedFiles or blockedBy/u);
+  assert.match(runningHit.nextAction, /re-run --check-expand/u);
   assert.equal(runningHit.runningConflicts.length, 1);
   assert.equal(runningHit.runningConflicts[0].taskId, 'T03');
 

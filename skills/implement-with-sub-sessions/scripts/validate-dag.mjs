@@ -161,10 +161,10 @@ function classifyNextStep({ ok, canFinalize, frontier, activeTargets }) {
   }
   if (canFinalize) return { nextStep: 'finalize', actionHint: 'All required tasks done; confirm zero leftover worktrees, run full verification, reconcile wiki, then call git-workflow finalize.' };
   if (frontier.length > 0) {
-    return { nextStep: 'dispatch_and_wait', actionHint: "Spawn ready frontier tasks, record sessionId/lastMessageId in tasks.json, then call wheelmaker.session wait(mode='any') with all activeTargets; if wait returns status='ready', inspect immediately without ending turn." };
+    return { nextStep: 'dispatch_and_wait', actionHint: "Spawn ready frontier tasks (board_append non-duplicative baseline/interface facts and instruct workers to run board_query(mode='notes') first), record sessionId/lastMessageId in tasks.json, checkpoint updated tasks.json/dag.md cleanly before wait, then call wheelmaker.session wait(mode='any') with all activeTargets; if wait returns status='ready', inspect via read_batch (follow needsRead with read) immediately without ending turn." };
   }
   if (activeTargets.length > 0) {
-    return { nextStep: 'wait_active', actionHint: "Call wheelmaker.session wait(mode='any') with activeTargets; if wait returns status='ready', inspect immediately without ending turn, else yield." };
+    return { nextStep: 'wait_active', actionHint: "Checkpoint updated tasks.json/dag.md cleanly before wait, then call wheelmaker.session wait(mode='any') with activeTargets; if wait returns status='ready', inspect via read_batch (follow needsRead with read) immediately without ending turn, else yield." };
   }
   return { nextStep: 'blocked_or_failed', actionHint: 'No runnable frontier or active targets remain while unfinished tasks exist; inspect failed/blocked tasks, replan or escalate, and call git-workflow finalize with blocked/verification_failed if stopping.' };
 }
@@ -517,7 +517,7 @@ export function checkScopeExpansion(doc, taskId, requestedFiles) {
     return {
       ok: false,
       verdict: 'wait_running_owner',
-      nextAction: 'Keep requester paused; wait until conflicting running owner finishes and Coordinator checkpoints its ownedFiles, then grant and send resume.',
+      nextAction: 'Keep requester paused without mutating ownedFiles or blockedBy yet; after conflicting running owner finishes and Coordinator checkpoints its ownedFiles, re-run --check-expand before granting or adding blockedBy.',
       errors: [],
       runningConflicts,
       plannedConflicts,

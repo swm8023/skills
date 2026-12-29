@@ -16,11 +16,18 @@ const BANNED_PHRASES = [
   /\bwrite tests for the above\b/iu, /待定|待补充|待确认/u,
 ];
 const TEMPLATE_TOKEN_RE = /<(?:YYYY-MM-DD|slug|id|path|command|branch)>|\[(?:One sentence[^\]]*|Task title|Observable result|Exact command)\]/u;
+const ACCEPTANCE_RE = /验收|acceptance/iu;
+const VERIFY_RE = /验证|verify|verification/iu;
 
 function hasPlaceholder(text) {
   if (typeof text !== 'string') return false;
   if (TEMPLATE_TOKEN_RE.test(text)) return true;
   return BANNED_PHRASES.some((re) => re.test(text));
+}
+
+// Paths may legitimately contain a TODO basename; standalone TODO is unfinished prose.
+function placeholderText(text) {
+  return text.replace(/(?:[\w.-]+[/\\])+[\w.-]+/gu, (token) => (TEMPLATE_TOKEN_RE.test(token) ? token : ''));
 }
 
 function normalizeRelPath(raw) {
@@ -32,6 +39,72 @@ function normalizeRelPath(raw) {
   const parts = slash.split('/').filter((part) => part !== '' && part !== '.');
   if (parts.length === 0 || parts.some((part) => part === '..')) return null;
   return parts.join('/');
+}
+
+function isConcreteToken(value, { allowSpaces = false } = {}) {
+  if (typeof value !== 'string') return false;
+  if (value.trim() !== value || !value || hasPlaceholder(value)) return false;
+  if (!allowSpaces && /\s/u.test(value)) return false;
+  return true;
+}
+
+function isPositiveInt(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
+function structuralLines(markdown, errors, label) {
+  let fence = null;
+  const result = [];
+  const source = markdown.replace(/\r\n/gu, '\n').split('\n');
+  for (let i = 0; i < source.length; i += 1) {
+    const text = source[i];
+    const marker = text.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
+    if (fence) {
+      if (marker && marker[1][0] === fence.char && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+      continue;
+    }
+    if (marker) {
+      fence = { char: marker[1][0], length: marker[1].length, line: i + 1 };
+      continue;
+    }
+    result.push({ lineNo: i + 1, text });
+  }
+  if (fence) errors.push(`file(${label}): line ${fence.line} has an unclosed code fence`);
+  return result;
+}
+
+export function validateTaskFileContent(markdown, label = 'task.md') {
+  const errors = [];
+  if (typeof markdown !== 'string' || !markdown.trim()) {
+    return { ok: false, errors: [`file(${label}): task file must be non-empty Markdown with H1, acceptance, and verification`] };
+  }
+  const lines = structuralLines(markdown, errors, label);
+  const nonEmpty = lines.filter(({ text }) => text.trim());
+  if (nonEmpty.length === 0 || !/^#\s+\S/u.test(nonEmpty[0].text)) {
+    errors.push(`file(${label}): start the task file with an H1 heading (# T<NN>: <title>)`);
+  }
+
+  let hasAcceptance = false;
+  let hasVerify = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const { lineNo, text } = lines[i];
+    const clean = placeholderText(text);
+    if (hasPlaceholder(clean)) {
+      errors.push(`file(${label}): line ${lineNo} contains a placeholder or banned phrase; supply concrete task details`);
+    }
+    const nextNonEmpty = lines.slice(i + 1).find((entry) => entry.text.trim())?.text ?? '';
+    const hasInlineContent = /[:：]\s*\S/u.test(text);
+    const hasSectionBody = /^#{2,6}\s+/u.test(text) && Boolean(nextNonEmpty) && !/^#{1,6}\s+/u.test(nextNonEmpty);
+    if (ACCEPTANCE_RE.test(text) && (hasInlineContent || hasSectionBody)) hasAcceptance = true;
+    if (VERIFY_RE.test(text) && (hasInlineContent || hasSectionBody)) hasVerify = true;
+  }
+  if (!hasAcceptance) {
+    errors.push(`file(${label}): missing concrete acceptance section (## 验收 / **Acceptance:**)`);
+  }
+  if (!hasVerify) {
+    errors.push(`file(${label}): missing concrete verification section (## 验证 / **Verify:**)`);
+  }
+  return { ok: errors.length === 0, errors };
 }
 
 export function pathsOverlap(a, b) {
@@ -68,9 +141,37 @@ export function renderMermaidDag(doc) {
   return lines.join('\n');
 }
 
+function buildAncestorMap(byId, topoOrder) {
+  const ancestors = new Map();
+  for (const id of topoOrder) {
+    const set = new Set();
+    for (const dep of byId.get(id).blockedBy ?? []) {
+      if (!byId.has(dep)) continue;
+      set.add(dep);
+      for (const anc of ancestors.get(dep) ?? []) set.add(anc);
+    }
+    ancestors.set(id, set);
+  }
+  return ancestors;
+}
+
 export function validateDagDocument(doc, options = {}) {
   const errors = [];
   const warnings = [];
+  const emptyResult = () => ({
+    ok: false,
+    errors,
+    warnings,
+    frontier: [],
+    activeTargets: [],
+    activeTasks: [],
+    unfinished: [],
+    canFinalize: false,
+    topoOrder: [],
+    counts: { pending: 0, running: 0, blocked: 0, done: 0, failed: 0, skipped: 0 },
+    mermaid: '',
+  });
+
   if (options.filePath && options.checkFilename !== false) {
     const normalized = options.filePath.replace(/\\/gu, '/');
     if ((options.checkFilename === true || /(?:^|\/)docs\/plans\//u.test(normalized)) && !TASKS_PATH_RE.test(normalized)) {
@@ -78,7 +179,8 @@ export function validateDagDocument(doc, options = {}) {
     }
   }
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
-    return { ok: false, errors: ['schema: tasks.json root must be a JSON object'], warnings, frontier: [], topoOrder: [], mermaid: '' };
+    errors.push('schema: tasks.json root must be a JSON object');
+    return emptyResult();
   }
   if (doc.version !== 1) errors.push('schema: version must be 1');
   if (typeof doc.slug !== 'string' || !SLUG_RE.test(doc.slug.trim())) {
@@ -98,7 +200,7 @@ export function validateDagDocument(doc, options = {}) {
   }
   if (!Array.isArray(doc.tasks) || doc.tasks.length === 0) {
     errors.push('tasks: tasks must be a non-empty array');
-    return { ok: false, errors, warnings, frontier: [], topoOrder: [], mermaid: '' };
+    return emptyResult();
   }
 
   const byId = new Map();
@@ -164,6 +266,44 @@ export function validateDagDocument(doc, options = {}) {
     if (doc.isolation === 'shared-workspace' && (!Array.isArray(task.ownedFiles) || task.ownedFiles.length === 0)) {
       errors.push(`task(${id}): shared-workspace isolation requires non-empty ownedFiles`);
     }
+
+    for (const field of ['agentType', 'model', 'effort']) {
+      if (task[field] !== undefined && !isConcreteToken(task[field], { allowSpaces: true })) {
+        errors.push(`task(${id}): ${field} must be a concrete non-empty trimmed string without placeholders`);
+      }
+    }
+    for (const field of ['sessionId', 'branch', 'commit']) {
+      if (task[field] !== undefined && !isConcreteToken(task[field])) {
+        errors.push(`task(${id}): ${field} must be a non-empty string without whitespace or placeholders`);
+      }
+    }
+    if (task.lastMessageId !== undefined && !isPositiveInt(task.lastMessageId)) {
+      errors.push(`task(${id}): lastMessageId must be a positive integer`);
+    }
+    if (doc.isolation === 'shared-workspace' && task.worktree !== undefined) {
+      errors.push(`task(${id}): shared-workspace isolation forbids worktree; omit worktree or switch isolation to "worktree"`);
+    }
+    if (task.worktree !== undefined) {
+      if (!normalizeRelPath(task.worktree) || hasPlaceholder(task.worktree)) {
+        errors.push(`task(${id}): worktree must be a relative path inside the project root without placeholders`);
+      }
+    }
+    if (task.status === 'running') {
+      if (!isConcreteToken(task.sessionId)) {
+        errors.push(`task(${id}): running task requires sessionId`);
+      }
+      if (!isPositiveInt(task.lastMessageId)) {
+        errors.push(`task(${id}): running task requires positive integer lastMessageId for wheelmaker.session wait`);
+      }
+      if (doc.isolation === 'worktree') {
+        if (!isConcreteToken(task.branch)) {
+          errors.push(`task(${id}): running worktree task requires branch`);
+        }
+        if (task.worktree === undefined) {
+          errors.push(`task(${id}): running worktree task requires in-project relative worktree path`);
+        }
+      }
+    }
   }
 
   // Validate edges and compute Kahn topological order.
@@ -219,17 +359,7 @@ export function validateDagDocument(doc, options = {}) {
     errors.push(`dag: cycle detected involving ${cycleNodes.join(', ')}`);
   }
 
-  // Ancestor reachability for concurrent write-set conflict checking.
-  const ancestors = new Map();
-  for (const id of topoOrder) {
-    const set = new Set();
-    for (const dep of byId.get(id).blockedBy ?? []) {
-      if (!byId.has(dep)) continue;
-      set.add(dep);
-      for (const anc of ancestors.get(dep) ?? []) set.add(anc);
-    }
-    ancestors.set(id, set);
-  }
+  const ancestors = buildAncestorMap(byId, topoOrder);
 
   if (topoOrder.length === byId.size) {
     const ids = [...byId.keys()];
@@ -263,10 +393,18 @@ export function validateDagDocument(doc, options = {}) {
   }
 
   const frontier = [];
+  const activeTargets = [];
+  const activeTasks = [];
+  const unfinished = [];
   const counts = { pending: 0, running: 0, blocked: 0, done: 0, failed: 0, skipped: 0 };
   for (const id of topoOrder) {
     const task = byId.get(id);
     if (counts[task.status] !== undefined) counts[task.status] += 1;
+    if (task.status !== 'done' && task.status !== 'skipped') unfinished.push(id);
+    if (task.status === 'running' && isConcreteToken(task.sessionId) && isPositiveInt(task.lastMessageId)) {
+      activeTargets.push({ sessionId: task.sessionId, messageId: task.lastMessageId });
+      activeTasks.push({ id, sessionId: task.sessionId, messageId: task.lastMessageId });
+    }
     if (task.status !== 'pending') continue;
     const ready = (task.blockedBy ?? []).every((dep) => {
       const depStatus = byId.get(dep)?.status;
@@ -275,14 +413,111 @@ export function validateDagDocument(doc, options = {}) {
     if (ready) frontier.push(id);
   }
 
+  const ok = errors.length === 0;
   return {
-    ok: errors.length === 0,
+    ok,
     errors,
     warnings,
     frontier,
+    activeTargets,
+    activeTasks,
+    unfinished,
+    canFinalize: ok && unfinished.length === 0 && counts.done > 0,
     topoOrder,
     counts,
     mermaid: topoOrder.length === byId.size ? renderMermaidDag(doc) : '',
+  };
+}
+
+export function checkScopeExpansion(doc, taskId, requestedFiles) {
+  const base = validateDagDocument(doc);
+  if (!base.ok) {
+    return {
+      ok: false,
+      verdict: 'invalid_dag',
+      errors: base.errors,
+      runningConflicts: [],
+      plannedConflicts: [],
+      completedOverlaps: [],
+    };
+  }
+  const byId = new Map(doc.tasks.map((task) => [task.id, task]));
+  const target = byId.get(taskId);
+  const errors = [];
+  if (!target) {
+    errors.push(`expand: unknown taskId "${String(taskId)}"`);
+  }
+  if (!Array.isArray(requestedFiles) || requestedFiles.length === 0) {
+    errors.push('expand: requestedFiles must be a non-empty array of relative paths');
+  } else {
+    for (const file of requestedFiles) {
+      if (!normalizeRelPath(file) || hasPlaceholder(file)) {
+        errors.push(`expand: invalid requested path "${String(file)}"`);
+      }
+    }
+  }
+  if (errors.length > 0) {
+    return {
+      ok: false,
+      verdict: 'invalid_request',
+      errors,
+      runningConflicts: [],
+      plannedConflicts: [],
+      completedOverlaps: [],
+    };
+  }
+
+  const ancestors = buildAncestorMap(byId, base.topoOrder);
+  const runningConflicts = [];
+  const plannedConflicts = [];
+  const completedOverlaps = [];
+
+  for (const other of doc.tasks) {
+    if (other.id === taskId || other.status === 'skipped') continue;
+    if (ancestors.get(taskId)?.has(other.id) || ancestors.get(other.id)?.has(taskId)) continue;
+    if (!Array.isArray(other.ownedFiles) || other.ownedFiles.length === 0) continue;
+    for (const req of requestedFiles) {
+      for (const owned of other.ownedFiles) {
+        if (!pathsOverlap(req, owned)) continue;
+        const conflict = { taskId: other.id, status: other.status, requested: req, owned };
+        if (other.status === 'running') {
+          runningConflicts.push(conflict);
+        } else if (other.status === 'done') {
+          completedOverlaps.push(conflict);
+        } else {
+          plannedConflicts.push(conflict);
+        }
+      }
+    }
+  }
+
+  if (runningConflicts.length > 0) {
+    return {
+      ok: false,
+      verdict: 'wait_running_owner',
+      errors: [],
+      runningConflicts,
+      plannedConflicts,
+      completedOverlaps,
+    };
+  }
+  if (plannedConflicts.length > 0) {
+    return {
+      ok: false,
+      verdict: 'replan_planned_overlap',
+      errors: [],
+      runningConflicts,
+      plannedConflicts,
+      completedOverlaps,
+    };
+  }
+  return {
+    ok: true,
+    verdict: 'uncontested',
+    errors: [],
+    runningConflicts,
+    plannedConflicts,
+    completedOverlaps,
   };
 }
 
@@ -310,6 +545,48 @@ export function createDagTemplate() {
   }, null, 2);
 }
 
+async function checkDiskFiles(inputPath, doc, result) {
+  const dir = path.dirname(inputPath);
+  if (typeof doc?.source === 'string') {
+    const normalizedSource = normalizeRelPath(doc.source);
+    if (normalizedSource === 'brief.md' || normalizedSource?.endsWith('/brief.md')) {
+      const briefPath = path.join(dir, 'brief.md');
+      try {
+        const briefContent = await readFile(briefPath, 'utf8');
+        if (!briefContent.trim() || hasPlaceholder(placeholderText(briefContent))) {
+          result.errors.push('file(brief.md): brief.md must be non-empty without placeholders');
+        }
+      } catch {
+        result.errors.push('file(brief.md): missing brief.md beside tasks.json');
+      }
+    } else if (normalizedSource && TASKS_PATH_RE.test(inputPath.replace(/\\/gu, '/'))) {
+      const repoRoot = path.resolve(dir, '..', '..', '..');
+      try {
+        await access(path.join(repoRoot, normalizedSource));
+      } catch {
+        result.errors.push(`file(${normalizedSource}): source file referenced by tasks.json does not exist under repository root`);
+      }
+    }
+  }
+  if (Array.isArray(doc?.tasks)) {
+    for (const task of doc.tasks) {
+      const rel = normalizeRelPath(task?.file);
+      if (!rel) continue;
+      let content;
+      try {
+        content = await readFile(path.join(dir, rel), 'utf8');
+      } catch {
+        result.errors.push(`file(${rel}): missing task file "${rel}" beside tasks.json`);
+        continue;
+      }
+      const checked = validateTaskFileContent(content, rel);
+      result.errors.push(...checked.errors);
+    }
+  }
+  result.ok = result.errors.length === 0;
+  result.canFinalize = result.ok && result.unfinished.length === 0 && (result.counts?.done ?? 0) > 0;
+}
+
 export async function runDagCli(args, io = {}) {
   const write = io.write ?? console.log;
   const error = io.error ?? console.error;
@@ -321,20 +598,32 @@ export async function runDagCli(args, io = {}) {
   let checkFilename;
   let checkFiles = false;
   let outputMode = 'validate';
-  for (const arg of args) {
+  let expandTaskId = null;
+  const expandFiles = [];
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
     if (arg === '--check-filename') checkFilename = true;
     else if (arg === '--no-check-filename') checkFilename = false;
     else if (arg === '--check-files') checkFiles = true;
     else if (arg === '--frontier') outputMode = 'frontier';
     else if (arg === '--mermaid') outputMode = 'mermaid';
-    else if (!arg.startsWith('-') && !inputPath) inputPath = arg;
+    else if (arg === '--check-expand') {
+      outputMode = 'expand';
+      expandTaskId = args[i + 1] ?? null;
+      i += 1;
+      while (i + 1 < args.length && !args[i + 1].startsWith('-')) {
+        expandFiles.push(args[i + 1]);
+        i += 1;
+      }
+    } else if (!arg.startsWith('-') && !inputPath) inputPath = arg;
     else {
       error(`Unknown or extra argument: ${arg}`);
       return 2;
     }
   }
-  if (!inputPath) {
-    error('Usage: node validate-dag.mjs <tasks.json> [--check-filename|--no-check-filename] [--check-files] [--frontier|--mermaid] OR --template');
+  if (!inputPath || (outputMode === 'expand' && (!expandTaskId || expandFiles.length === 0))) {
+    error('Usage: node validate-dag.mjs <tasks.json> [--check-filename|--no-check-filename] [--check-files] [--frontier|--mermaid|--check-expand <taskId> <file...>] OR --template');
     return 2;
   }
   try {
@@ -346,19 +635,14 @@ export async function runDagCli(args, io = {}) {
       write(JSON.stringify({ path: inputPath, ok: false, errors: [`json: ${parseErr.message}`] }, null, 2));
       return 1;
     }
+    if (outputMode === 'expand') {
+      const expandRes = checkScopeExpansion(doc, expandTaskId, expandFiles);
+      write(JSON.stringify({ path: inputPath, taskId: expandTaskId, requestedFiles: expandFiles, ...expandRes }, null, 2));
+      return expandRes.ok ? 0 : 1;
+    }
     const result = validateDagDocument(doc, { filePath: inputPath, checkFilename });
-    if (checkFiles && Array.isArray(doc?.tasks)) {
-      const dir = path.dirname(inputPath);
-      for (const task of doc.tasks) {
-        const rel = normalizeRelPath(task?.file);
-        if (!rel) continue;
-        try {
-          await access(path.join(dir, rel));
-        } catch {
-          result.errors.push(`file: missing task file "${rel}" beside tasks.json`);
-        }
-      }
-      result.ok = result.errors.length === 0;
+    if (checkFiles) {
+      await checkDiskFiles(inputPath, doc, result);
     }
     if (outputMode === 'mermaid') {
       if (!result.ok) {
@@ -373,6 +657,10 @@ export async function runDagCli(args, io = {}) {
         path: inputPath,
         ok: result.ok,
         frontier: result.frontier,
+        activeTargets: result.activeTargets,
+        activeTasks: result.activeTasks,
+        unfinished: result.unfinished,
+        canFinalize: result.canFinalize,
         counts: result.counts,
         warnings: result.warnings,
         errors: result.errors,

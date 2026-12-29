@@ -11,7 +11,6 @@ const ROUTED_SKILLS = [
   'debug',
   'scope',
   'implement',
-  'implement-multi-sessions',
   'git-workflow',
   'wiki',
 ];

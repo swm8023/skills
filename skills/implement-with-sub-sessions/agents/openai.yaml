@@ -1,0 +1,7 @@
+interface:
+  display_name: "Implement with Sub-Sessions"
+  short_description: "仅在用户点名时将已批准方案拆成 Task DAG，通过 WheelMaker 子会话并发实施、验收合流与 Git 收尾"
+  default_prompt: "使用 $implement-with-sub-sessions 将当前已批准的 spec 或已确认方案拆成 Task DAG，并通过 WheelMaker 子会话并发实施、验收合流与 Git 收尾。"
+
+policy:
+  allow_implicit_invocation: false

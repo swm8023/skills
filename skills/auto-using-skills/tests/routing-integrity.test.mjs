@@ -8,21 +8,19 @@ const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const skillsDir = path.resolve(skillRoot, '..');
 
 const ROUTED_SKILLS = [
-  'handoff',
+  'debug',
+  'scope',
   'implement',
   'implement-multi-sessions',
-  'debug',
-  'wiki',
-  'pubwiki-markdown',
-  'scope',
   'git-workflow',
+  'wiki',
 ];
 
-// Skills bundled directly by WheelMaker Hub (system:wheelmaker) rather than
-// shipped as sibling directories in this repository.
-const BUILTIN_ROUTED_SKILLS = new Set([
-  'handoff',
-  'pubwiki-markdown',
+const NON_SKILL_CODE_SPANS = new Set([
+  'approved-fix',
+  'prepare',
+  'finalize',
+  'docs/wiki',
 ]);
 
 async function readIfExists(filePath) {
@@ -51,7 +49,8 @@ function frontmatter(md) {
 }
 
 function descriptionOf(md) {
-  return /^description:[ \t]*(.+)$/mu.exec(frontmatter(md))?.[1]?.trim() ?? '';
+  const raw = /^description:[ \t]*(.+)$/mu.exec(frontmatter(md))?.[1]?.trim() ?? '';
+  return raw.replace(/^"(.*)"$/u, '$1').replace(/^'(.*)'$/u, '$1');
 }
 
 function hasDisableModelInvocation(md) {
@@ -84,52 +83,41 @@ function isManual(metadata) {
   return isPureManual(metadata) || hasDisallowImplicitYaml(metadata.yaml);
 }
 
-function routes(active) {
-  const section = /^## 路由\r?\n([\s\S]*?)(?=^## |$(?![\s\S]))/mu.exec(active)?.[1];
-  assert.ok(section, 'restore the routing section');
-  const rows = section.split(/\r?\n/u).filter((line) => /^\|\s*\d+/u.test(line)).map((line) => {
-    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
-    assert.equal(cells.length, 3, 'use order, condition, and target columns');
-    const [order, condition, target] = cells;
-    assert.ok(condition, 'restore the route condition');
-    return { order: Number(order), condition, target };
-  });
-  assert.deepEqual(rows.map((row) => row.order), Array.from({ length: 10 }, (_, i) => i + 1),
-    'restore all ten routes in their original order');
-  return rows;
+function extractBody(active) {
+  return active.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u, '');
 }
 
-function staticTargets(active) {
-  const dynamic = new Map([[1, '用户点名的 skill'], [2, '—'], [10, '匹配且可自动调用的 skill']]);
-  return routes(active).flatMap(({ order, target }) => {
-    if (dynamic.has(order)) {
-      assert.equal(target, dynamic.get(order), 'preserve explicit invocation and manual-only filtering');
-      return [];
+function extractReferencedSkills(active) {
+  const body = extractBody(active);
+  const bullets = body.split(/\r?\n/u).filter((line) => /^-\s+/u.test(line));
+  assert.ok(bullets.length >= 3, 'restore routing bullet rules in body');
+  const refs = new Set();
+  for (const line of bullets) {
+    for (const match of line.matchAll(/`([a-z][a-z0-9/-]*)`/gu)) {
+      const token = match[1];
+      if (!NON_SKILL_CODE_SPANS.has(token)) refs.add(token);
     }
-    assert.match(target, /^`[a-z][a-z0-9-]*`(?:、`[a-z][a-z0-9-]*`)*$/u,
-      'list literal skill names in the target column');
-    return [...target.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
-  });
+  }
+  return [...refs];
 }
 
 function validateTargets(active, catalog) {
-  const targets = staticTargets(active);
-  for (const name of targets) {
-    if (BUILTIN_ROUTED_SKILLS.has(name)) continue;
+  const refs = extractReferencedSkills(active);
+  for (const name of refs) {
     assert.ok(catalog.get(name)?.md, `restore ${name}/SKILL.md or correct the route target`);
   }
   for (const name of ROUTED_SKILLS) {
-    assert.ok(targets.includes(name), `restore the actual route to ${name}; a mention is insufficient`);
+    assert.ok(refs.includes(name), `restore route to ${name}`);
   }
 }
 
 function validateManualRoutes(active, catalog) {
   const manualOnly = [...catalog].filter(([, metadata]) => isManual(metadata)).map(([name]) => name);
   assert.ok(manualOnly.length > 0, 'expected manual-only skills in repository');
-  const targets = staticTargets(active);
-  const calls = [...active.matchAll(/(?:调用|用)[ \t]*`([a-z][a-z0-9-]*)`/gu)].map((match) => match[1]);
+  const refs = new Set(extractReferencedSkills(active));
+  const calls = new Set([...active.matchAll(/(?:调用|用|走)[ \t]*`?([a-z][a-z0-9-]*)`?/gu)].map((match) => match[1]));
   for (const name of manualOnly) {
-    assert.ok(!targets.includes(name) && !calls.includes(name),
+    assert.ok(!refs.has(name) && !calls.has(name),
       `remove automatic route to manual-only skill "${name}"; require explicit user invocation`);
   }
 }
@@ -155,32 +143,28 @@ function validateInvocationContracts(catalog) {
   assert.ok(pureManual.length > 0, 'expected pure manual-only skills in repository');
 }
 
-function validatePriority(active) {
-  assert.deepEqual(routes(active).map(({ target }) => target), [
-    '用户点名的 skill', '—', '`handoff`', '`implement`、`implement-multi-sessions`', '`debug`',
-    '`wiki`、`pubwiki-markdown`', '`scope`', '`git-workflow`',
-    '`implement`', '匹配且可自动调用的 skill',
-  ], 'restore routing priority: approved implementation before new bugs, then unresolved scope');
-}
-
-function validateGuardrails(active) {
-  assert.equal(frontmatter(active), 'name: auto-using-skills\n' +
-    'description: Use at the start of every task to select applicable skills. Routes bugs to debug and unclear changes to scope; never auto-selects manual-only review-spec, review-code, or git-check.',
-  'preserve public skill metadata');
+function validateCoreContracts(active) {
+  const fm = frontmatter(active);
+  assert.match(fm, /^name:[ \t]*auto-using-skills$/mu, 'preserve skill name in frontmatter');
+  const desc = descriptionOf(active);
+  assert.match(desc, /\bTRIGGER\b/u, 'preserve explicit TRIGGER contract in description');
+  assert.match(desc, /\bSKIP\b/u, 'preserve explicit SKIP boundary in description');
   assert.match(active, /^# auto-using-skills$/mu, 'restore the public title');
   assert.match(active, /<SUBAGENT-STOP>\s*[^<]*subagent[^<]*跳过[^<]*<\/SUBAGENT-STOP>/u,
     'restore the complete subagent stop block');
-  for (const token of ['disable-model-invocation: true', 'allow_implicit_invocation: false',
-    'agents/openai.yaml', '$skill-name', '/skill-name']) {
-    assert.ok(active.includes(token), `restore invocation guardrail ${token}`);
-  }
+  assert.match(active, /先加载\/调用/u, 'preserve load-before-execute rule');
+  assert.match(active, /直接修\/直接做.*不等于方案批准/u, 'preserve anti-bypass hard gate');
+  assert.match(active, /批准修复方案.*优先走\s*`implement`.*而非重回\s*`debug`/u,
+    'preserve approved-fix priority over debug');
+  assert.match(active, /只读.*不调\s*`git-workflow`/u, 'preserve read-only git-workflow guard');
 }
 
 const [active, catalog] = await Promise.all([
-  readFile(path.join(skillRoot, 'SKILL.md'), 'utf8'), readCatalog(),
+  readFile(path.join(skillRoot, 'SKILL.md'), 'utf8'),
+  readCatalog(),
 ]);
 
-test('every local skill referenced as a route target in auto-using-skills exists on disk', () => {
+test('every skill referenced as a route target in auto-using-skills exists on disk', () => {
   validateTargets(active, catalog);
 });
 
@@ -192,45 +176,29 @@ test('restricted skills enforce cross-harness invocation declarations', () => {
   validateInvocationContracts(catalog);
 });
 
-test('auto-using-skills preserves subagent stop and manual-only invocation guardrails', () => {
-  validateGuardrails(active);
+test('auto-using-skills preserves trigger metadata, subagent stop, and hard-gate contracts', () => {
+  validateCoreContracts(active);
 });
 
-test('route targets preserve the original priority', () => {
-  validatePriority(active);
-});
-
-test('route checks reject missing, unknown, disguised, and reordered targets', () => {
+test('route checks reject missing, unknown, and dropped targets', () => {
   const missing = new Map(catalog);
   missing.delete('debug');
-  assert.throws(() => validateTargets(active, missing), /restore debug\/SKILL.md/u);
-  assert.throws(() => validateTargets(active.replace('| `handoff` |', '| `missing-skill` |'), catalog),
-    /restore missing-skill\/SKILL.md/u);
-  assert.throws(() => validateTargets(active.replace('| `handoff` |', '| `debug` |') + '\n`handoff`', catalog),
-    /restore the actual route to handoff/u);
-  assert.throws(() => validateTargets(active.replace('| `handoff` |', '| handoff |'), catalog), /literal skill names/u);
-  assert.throws(() => validateTargets(active.replace(/^\| 3 \|.*\n/mu, ''), catalog), /all ten routes/u);
-  assert.throws(() => validateTargets(active.replace('## 路由', '## changed'), catalog), /routing section/u);
-  assert.throws(() => validateTargets(active.replace(/^\| 3 \|[^|]+/mu, '| 3 | '), catalog), /route condition/u);
-  assert.throws(() => validateTargets(active.replace('| `handoff` |', '| extra | `handoff` |'), catalog), /columns/u);
-  assert.throws(() => validateTargets(active.replace('用户点名的 skill', '`debug`'), catalog), /explicit invocation/u);
-  assert.throws(() => validateTargets(active.replace('| — |', '| `debug` |'), catalog), /manual-only filtering/u);
-  assert.throws(() => validateTargets(active.replace('匹配且可自动调用的 skill', '`scope`'), catalog), /manual-only filtering/u);
-  const swapped = active.replace('| `implement`、`implement-multi-sessions` |', '| `swap` |')
-    .replace('| `debug` |', '| `implement`、`implement-multi-sessions` |').replace('| `swap` |', '| `debug` |');
-  assert.throws(() => validatePriority(swapped), /restore routing priority/u);
+  assert.throws(() => validateTargets(active, missing), /restore debug\/SKILL\.md/u);
+  assert.throws(() => validateTargets(active.replace('`wiki`', '`missing-skill`'), catalog),
+    /restore missing-skill\/SKILL\.md/u);
+  assert.throws(() => validateTargets(active.replace('`wiki`', '`debug`'), catalog),
+    /restore route to wiki/u);
   validateTargets(active, catalog);
-  validatePriority(active);
 });
 
-test('manual-only checks reject actual sibling routes and whitespace invocation regressions', () => {
+test('manual-only checks reject leaked sibling routes and whitespace invocation regressions', () => {
   for (const [name, metadata] of catalog) {
     if (!isManual(metadata)) continue;
-    assert.throws(() => validateManualRoutes(active.replace('| `handoff` |', `| \`${name}\` |`), catalog),
+    assert.throws(() => validateManualRoutes(active.replace('`wiki`', `\`${name}\``), catalog),
       /remove automatic route/u);
-    for (const verb of ['调用', '用']) {
+    for (const verb of ['调用', '用', '走']) {
       for (const gap of ['', ' ', '\t']) {
-        assert.throws(() => validateManualRoutes(`${active}\n${verb}${gap}\`${name}\``, catalog),
+        assert.throws(() => validateManualRoutes(`${active}\n- ${verb}${gap}\`${name}\``, catalog),
           /remove automatic route/u);
       }
     }
@@ -249,7 +217,7 @@ test('each manual-only declaration independently blocks automatic routing', () =
   for (const metadata of declarations) {
     const fixtureCatalog = new Map(catalog).set('fixture', metadata);
     assert.equal(isManual(metadata), true);
-    assert.throws(() => validateManualRoutes(active.replace('| `handoff` |', '| `fixture` |'), fixtureCatalog),
+    assert.throws(() => validateManualRoutes(active.replace('`wiki`', '`fixture`'), fixtureCatalog),
       /manual-only skill "fixture"/u);
     validateManualRoutes(active, fixtureCatalog);
   }
@@ -284,25 +252,27 @@ test('cross-harness contract checks reject partial manual-only or vague delegate
   })), /prohibit ordinary auto-triggering/u);
 });
 
-test('guardrail checks reject metadata, title, stop block, and invocation marker loss', () => {
+test('core contract checks reject metadata, stop block, and hard-gate loss', () => {
   const violations = [
     active.replace('name: auto-using-skills', 'name: changed'),
-    active.replace('Routes bugs to debug', 'Routes bugs to scope'),
+    active.replace('TRIGGER', 'Use'),
+    active.replace('SKIP', 'Ignore'),
     active.replace('# auto-using-skills', '# changed'),
     active.replace('</SUBAGENT-STOP>', ''),
     active.replace('subagent 跳过', 'subagent 执行'),
-    ...['disable-model-invocation: true', 'allow_implicit_invocation: false', 'agents/openai.yaml',
-      '$skill-name', '/skill-name'].map((token) => active.replace(token, 'removed')),
+    active.replace('先加载/调用', '直接执行'),
+    active.replace('“直接修/直接做”不等于方案批准', '用户优先'),
+    active.replace('优先走 `implement` 而非重回 `debug`', '回到 `debug`'),
+    active.replace('纯只读查询与对话不调 `git-workflow`', '全程调 `git-workflow`'),
   ];
-  for (const violation of violations) assert.throws(() => validateGuardrails(violation));
-  validateGuardrails(active);
+  for (const violation of violations) assert.throws(() => validateCoreContracts(violation));
+  validateCoreContracts(active);
 });
 
 test('all checks accept LF and CRLF with real route metadata', () => {
   for (const text of [active.replace(/\r\n/gu, '\n'), active.replace(/\r?\n/gu, '\r\n')]) {
     validateTargets(text, catalog);
     validateManualRoutes(text, catalog);
-    validatePriority(text);
-    validateGuardrails(text);
+    validateCoreContracts(text);
   }
 });

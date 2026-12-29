@@ -26,7 +26,7 @@ description: Implement approved product, code, or bug-fix work end to end after 
 1. 以 `source` 为唯一事实来源，不生成中间契约副本，不重复请求已有批准：
    - `approved-spec` / `confirmed-conversation`：决策基线为硬约束，功能/技术设计为可按代码事实细化的基线，预估改动面仅作探索起点，验收与验证证据为完成条件。
    - `approved-fix`：根因与 fix scope 为修复边界，修复方案为实施基线，acceptance、原始 repro、回归测试与相关测试为完成条件。
-   - `approved-task`：读任务包（按需 `board_query(mode:"notes")`）；严守边界，不改 `tasks.json`/`dag.md`，不扩范围，不派生子会话。
+   - `approved-task`：读任务包（按需 `board_query_note()`）；严守边界，不改 `tasks.json`/`dag.md`，不扩范围，不派生子会话。
 2. 检查范围完整性：多个独立子系统须拆成多个 spec/plan；仅在需改变需求/技术决策、修复边界、验收或引入新实质风险时回到用户，局部实现结构、精确文件与任务顺序自行按仓库事实确定。
 3. 接管 Git：`prepared` 继承上游 `prepare` 上下文与文件所有权（含 debug 产物），不重复 `prepare` 或重选分支/worktree，不一致即停报（`approved-task` 按父会话受限 `prepared` 包核对分支/工作区，不重走 `prepare` 或配置初始化）；`unprepared` 于首次持久化写入前调 `git-workflow` `prepare`。
 

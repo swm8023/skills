@@ -47,13 +47,16 @@ test('implement-with-sub-sessions enforces pure manual-only cross-harness metada
     'shared-workspace',
     'sub-session',
     'wheelmaker.session',
+    'list_tree',
     'board_append',
-    'board_query',
+    'board_query_note',
     'read_batch',
-    'needsRead',
     'git-preferences.md',
   ]) {
     assert.ok(skill.includes(token), `SKILL.md must retain contract token ${token}`);
+  }
+  for (const removed of ['list_children', 'board_query(', 'needsRead']) {
+    assert.ok(!skill.includes(removed), `SKILL.md must not keep removed Session MCP token ${removed}`);
   }
 
   await access(path.join(skillRoot, 'scripts/validate-dag.mjs'));

@@ -107,8 +107,9 @@ test('accepts a valid DAG and computes frontier, activeTargets, canFinalize, top
   assert.match(res.actionHint, /checkpoint/u);
   assert.match(res.actionHint, /tasks\.json\/dag\.md/u);
   assert.match(res.actionHint, /board_append/u);
-  assert.match(res.actionHint, /board_query\(mode='notes'\)/u);
+  assert.match(res.actionHint, /board_query_note\(\)/u);
   assert.match(res.actionHint, /read_batch/u);
+  assert.doesNotMatch(res.actionHint, /needsRead/u);
   assert.equal(res.topoOrder[0], 'T01');
   assert.equal(res.topoOrder.at(-1), 'T04');
   assert.match(res.mermaid, /^flowchart TD/u);

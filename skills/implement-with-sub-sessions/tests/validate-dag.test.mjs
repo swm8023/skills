@@ -108,10 +108,13 @@ test('accepts a valid DAG and computes frontier, activeTargets, canFinalize, top
   assert.match(res.actionHint, /tasks\.json\/dag\.md/u);
   assert.match(res.actionHint, /required summary/u);
   assert.match(res.actionHint, /1-500/u);
-  assert.match(res.actionHint, /board_append/u);
+  assert.match(res.actionHint, /durable role\/task boundary/u);
+  assert.match(res.actionHint, /400 runes/u);
+  assert.match(res.actionHint, /board_append\/board_update\/board_delete/u);
   assert.match(res.actionHint, /board_query_note\(\)/u);
   assert.match(res.actionHint, /read_batch/u);
   assert.match(res.actionHint, /beginMessageId/u);
+  assert.doesNotMatch(res.actionHint, /update_summary|spawn\.boardNote|list_sessions\([^)]*refresh/iu);
   for (const removed of [
     ['list', 'children'].join('_'),
     ['board', 'query('].join('_'),
@@ -181,7 +184,8 @@ test('computes wait-ready activeTargets and terminal canFinalize state', () => {
   assert.equal(stuckRes.ok, true, stuckRes.errors.join('\n'));
   assert.equal(stuckRes.canFinalize, false);
   assert.equal(stuckRes.nextStep, 'blocked_or_failed');
-  assert.match(stuckRes.actionHint, /update_summary/u);
+  assert.doesNotMatch(stuckRes.actionHint, /update_summary/u);
+  assert.match(stuckRes.actionHint, /board_append\/board_update\/board_delete/u);
   assert.match(stuckRes.actionHint, /blocked\/verification_failed/u);
 
   const doneDoc = makeValidDag();
@@ -346,6 +350,7 @@ test('evaluates shared-workspace scope expansion across uncontested, running con
   assert.equal(okExpand.ok, true, okExpand.errors.join('\n'));
   assert.equal(okExpand.verdict, 'uncontested');
   assert.match(okExpand.nextAction, /ownedFiles/u);
+  assert.match(okExpand.nextAction, /board_append\/board_update/u);
   assert.deepEqual(okExpand.runningConflicts, []);
   assert.deepEqual(okExpand.plannedConflicts, []);
 

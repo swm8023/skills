@@ -50,13 +50,24 @@ test('implement-with-sub-sessions enforces pure manual-only cross-harness metada
     'wheelmaker.session',
     'list_sessions',
     'summary',
-    'update_summary',
     'board_append',
+    'board_update',
+    'board_delete',
     'board_query_note',
     'read_batch',
     'git-preferences.md',
   ]) {
     assert.ok(skill.includes(token), `SKILL.md must retain contract token ${token}`);
+  }
+  const routineSummaryRe = /(?:交付|阶段|结论|阻塞|进展|返工)[^。\n]*update_summary|call\s+update_summary\b/iu;
+  const legacySessionPatterns = [
+    { re: routineSummaryRe, label: 'routine/delivery/stage update_summary call' },
+    { re: /spawn[^。\n]*boardNote|spawn\.boardNote\b/iu, label: 'removed spawn.boardNote parameter' },
+    { re: /list_sessions\([^)]*\brefresh\b/iu, label: 'renamed list_sessions(refresh) parameter' },
+  ];
+  for (const { re, label } of legacySessionPatterns) {
+    assert.doesNotMatch(skill, re, `SKILL.md must not contain ${label}`);
+    assert.doesNotMatch(validatorSrc, re, `validate-dag.mjs must not contain ${label}`);
   }
   const removedSessionTokens = [
     ['list', 'children'].join('_'),
@@ -110,7 +121,12 @@ test('sibling skills align with implement-with-sub-sessions and contain no old-n
     assert.match(contents[rel], /implement-with-sub-sessions/u, `${rel} must reference implement-with-sub-sessions`);
   }
   assert.match(contents['implement/SKILL.md'], /board_query_note\(\)/u, 'implement/SKILL.md must use board_query_note()');
-  assert.match(contents['implement/SKILL.md'], /\bupdate_summary\b/u, 'implement/SKILL.md must reference update_summary for approved-task delivery');
+  assert.doesNotMatch(contents['implement/SKILL.md'], /\bupdate_summary\b/u, 'implement/SKILL.md must not instruct workers to call update_summary');
+  for (const [rel, text] of Object.entries(contents)) {
+    assert.doesNotMatch(text, /(?:交付|阶段|结论|阻塞|进展|返工)[^。\n]*update_summary|call\s+update_summary\b/iu, `${rel} must not instruct routine/delivery update_summary`);
+    assert.doesNotMatch(text, /spawn[^。\n]*boardNote|spawn\.boardNote\b/iu, `${rel} must not reference removed spawn.boardNote`);
+    assert.doesNotMatch(text, /list_sessions\([^)]*\brefresh\b/iu, `${rel} must not reference renamed list_sessions(refresh)`);
+  }
   // Pure manual-only skill must NOT be routed from read-first-before-coding, and child approved-task must skip it.
   assert.doesNotMatch(contents['read-first-before-coding/SKILL.md'], /implement-with-sub-sessions/u);
   assert.match(contents['read-first-before-coding/SKILL.md'], /<SUBAGENT-STOP>[\s\S]*approved-task[\s\S]*<\/SUBAGENT-STOP>/u);
